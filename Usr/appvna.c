@@ -541,6 +541,25 @@ void HAL_I2S_RxCpltCallback(I2S_HandleTypeDef *hi2s)
     6 ISOLN EX
 =======================================
 */
+/* The legacy scan client reads the grid and channels in separate commands.
+ * Keep one immutable raw segment independent of the running display. */
+static struct {
+  unsigned lo, hi, count, completed;
+  float sample[SWEEP_POINTS][4];
+} usb_scan;
+static volatile uint8_t scan_pending;
+
+static unsigned scan_count(void)
+{
+  if (HAL_GetTick()-usb_scan.completed > 10000u) usb_scan.count=0;
+  return usb_scan.count;
+}
+
+static unsigned scan_hz(unsigned lo, unsigned hi, unsigned n, unsigned i)
+{
+  return n==1 ? lo : lo+(uint64_t)(hi-lo)*i/(n-1);
+}
+
 static void cmd_data(BaseSequentialStream *chp, int argc, char *argv[])
 {
   int i;
@@ -549,6 +568,15 @@ static void cmd_data(BaseSequentialStream *chp, int argc, char *argv[])
   if (argc == 1)
     sel = atoi(argv[0]);
 
+  unsigned count=scan_count();
+  if (count && (unsigned)sel<=1) {
+    for (unsigned j=0;j<count;j++) {
+      float *z=usb_scan.sample[j]+2*sel;
+      chprintf(chp,"%f %f\r\n",z[0],z[1]);
+    }
+    if (sel==1) usb_scan.count=0; /* Saver reads S11 then S21. */
+    return;
+  }
   if(instrument_mode>=MODE_CW && sel<=1){
     chprintf(chp,"No measurement on this port\r\n");
     return;
@@ -742,34 +770,6 @@ void ensure_edit_config(void)
   cal_status = 0;
 }
 
-#if 0
-static void cmd_scan(BaseSequentialStream *chp, int argc, char *argv[])
-{
-  float gamma[2];
-  int i;
-  int32_t freq, step;
-  int delay;
-  (void)argc;
-  (void)argv;
-
-  usb_set_sweep(FALSE);
-  chMtxLock(&mutex);
-  freq = frequency0;
-  step = (frequency1 - frequency0) / (sweep_points-1);
-  set_frequency(freq);
-  delay = 4;
-  for (i = 0; i < sweep_points; i++) {
-    freq = freq + step;
-    wait_dsp(delay);
-    delay = set_frequency(freq);
-    palClearPad(GPIOC, GPIOC_LED);
-    calculate_gamma(gamma);
-    palSetPad(GPIOC, GPIOC_LED);
-    chprintf(chp, "%d %d\r\n", gamma[0], gamma[1]);
-  }
-  chMtxUnlock(&mutex);
-}
-#endif
 
 unsigned rf_lock_checks, rf_lock_timeouts, rf_lock_max_ms;
 uint8_t rf_skip_redundant = 1, rf_pll_wait_ms = 40, rf_gain_wait_ms = 40;
@@ -845,8 +845,9 @@ static const CLI_Command_Definition_t x_cmd_capture={
 };
 
 /* Desktop acquisition bypasses the display buffers and calibration. */
-static void cmd_hostscan(BaseSequentialStream *chp, int argc, char *argv[])
+static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int snapshot)
 {
+  usb_scan.count=0;
   if (argc == 0) {
     chprintf(chp, "hostscan 1\r\n");
     return;
@@ -858,24 +859,52 @@ static void cmd_hostscan(BaseSequentialStream *chp, int argc, char *argv[])
   unsigned lo = argc == 3 || argc == 1 ? atoi(argv[0]) : 0;
   unsigned hi = argc == 3 ? atoi(argv[1]) : lo;
   unsigned n = argc == 3 ? atoi(argv[2]) : 1;
-  if ((argc != 1 && argc != 3) || n < (argc == 1 ? 1u : 2u) || n > 64 || lo < START_MIN || hi > STOP_MAX ||
+  if ((argc != 1 && argc != 3) || n < (argc == 1 ? 1u : 2u) || n > (snapshot ? SWEEP_POINTS : 64) || lo < START_MIN || hi > STOP_MAX ||
       hi < lo || hi-lo < n-1 || instrument_mode >= MODE_CW) {
     chprintf(chp, "Invalid grid or mode\r\n");
     return;
   }
+  scan_pending=snapshot;
   chMtxLock(&mutex);
+  scan_pending=0;
+  if (instrument_mode>=MODE_CW || (snapshot && lcr_open())) {
+    chMtxUnlock(&mutex);
+    chprintf(chp, "Invalid grid or mode\r\n");
+    return;
+  }
   unsigned saved_hz = frequency;
   for (unsigned i = 0; i < n; i++) {
-    unsigned hz = argc == 1 ? lo : lo + (uint64_t)(hi-lo)*i/(n-1);
+    unsigned hz = scan_hz(lo,hi,n,i);
     float samples[4];
     uint32_t bits[4];
     acquire_point(hz, REFLECTION_BLOCKS, TRANSMISSION_BLOCKS, samples, samples+2, NULL);
+    if (snapshot) {
+      memcpy(usb_scan.sample[i],samples,sizeof samples);
+      continue;
+    }
     memcpy(bits, samples, sizeof bits);
     chprintf(chp, "%u %08x %08x %08x %08x\r\n", hz,
              (unsigned)bits[0], (unsigned)bits[1], (unsigned)bits[2], (unsigned)bits[3]);
   }
-  set_frequency(saved_hz);
+  if (saved_hz) set_frequency(saved_hz);
+  if (snapshot) {
+    usb_scan.lo=lo;
+    usb_scan.hi=hi;
+    usb_scan.completed=HAL_GetTick();
+    usb_scan.count=n;
+  }
   chMtxUnlock(&mutex);
+}
+static void cmd_scan(BaseSequentialStream *chp, int argc, char *argv[])
+{
+  usb_acquire(chp,argc,argv,1);
+}
+static const CLI_Command_Definition_t x_cmd_scan = {
+  "scan", "scan start stop count\r\n", (shellcmd_t)cmd_scan, 3
+};
+static void cmd_hostscan(BaseSequentialStream *chp, int argc, char *argv[])
+{
+  usb_acquire(chp,argc,argv,0);
 }
 static const CLI_Command_Definition_t x_cmd_hostscan = {
   "hostscan", "hostscan [Hz | start stop count]\r\n", (shellcmd_t)cmd_hostscan, -1
@@ -989,7 +1018,7 @@ rewind: ;
     // request_to_draw_cells_behind_menu
     // request_to_draw_cells_behind_numeric_input
     ui_process();
-    if (!sweep_enabled || lcr_open()) return;
+    if (scan_pending || !sweep_enabled || lcr_open()) return;
     /* Let app_loop paint a pending UI frame before starting a new grid. */
     if(redraw_requested)return;
     if(mode!=instrument_mode || s11_only!=(antenna_active() && mode<=MODE_SMITH) || n!=antenna_points() || status!=cal_status || delay!=electrical_delay)goto rewind;
@@ -1241,6 +1270,7 @@ uint32_t get_sweep_frequency(int type)
 */
 static void cmd_sweep(BaseSequentialStream *chp, int argc, char *argv[])
 {
+  usb_scan.count=0;
   if (argc == 0) {
     chprintf(chp, "%d %d %d\r\n", frequency0, frequency1, antenna_points());
     return;
@@ -2445,8 +2475,10 @@ static void cmd_frequencies(BaseSequentialStream *chp, int argc, char *argv[])
   (void)chp;
   (void)argc;
   (void)argv;
-  for (i = 0; i < antenna_points(); i++) {
-    chprintf(chp, "%d\r\n", antenna_frequency(i));
+  unsigned count=scan_count();
+  unsigned n=count ? count : antenna_points();
+  for (i = 0; i < n; i++) {
+    chprintf(chp, "%d\r\n", count ? scan_hz(usb_scan.lo,usb_scan.hi,n,i) : antenna_frequency(i));
   }
 }
 static const CLI_Command_Definition_t x_cmd_frequencies = {
@@ -2787,6 +2819,7 @@ void cmd_register( void )
     &x_cmd_rfdiag,
     &x_cmd_settletest,
 #endif
+    &x_cmd_scan,
     &x_cmd_hostscan,
     &x_cmd_capture,
     &x_cmd_fs,

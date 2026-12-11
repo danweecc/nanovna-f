@@ -57,3 +57,46 @@ assert rows == ["point 1\r\n"] + [
     f"{hz} 3f800001 80000000 3e9abcde bebfffff\r\n" for hz in tuned
 ], rows
 print("ARM independent single-frequency reads passed")
+
+
+def command(name, *args):
+    rows.clear()
+    for i, arg in enumerate(args):
+        addr = base + 64 + 16*i
+        fw.cpu.mem_write(addr, str(arg).encode() + b"\0")
+        fw.cpu.mem_write(base + 4*i, struct.pack("<I", addr))
+    fw.call("cmd_" + name, 0, len(args), base, instruction_limit=18000000)
+    return "".join(rows).splitlines()
+
+
+# Saver uses the same three read commands for every segment.
+fw.set_field("antenna_dense_count", 0, "<H", 501)
+for n, running in [(11, 0), (51, 1), (101, 1)]:
+    fw.set_field("sweep_enabled", 0, "B", running)
+    lo, hi = 50000, 999999999
+    grid = [lo + (hi-lo)*i//(n-1) for i in range(n)]
+    tuned.clear()
+    assert not command("scan", lo, hi, n)
+    assert tuned == grid
+    assert list(map(int, command("frequencies"))) == grid
+    for channel, bits in enumerate([(0x3f800001, 0x80000000), (0x3e9abcde, 0xbebfffff)]):
+        expected = struct.unpack("<ff", struct.pack("<II", *bits))
+        samples = command("data", channel)
+        assert len(samples) == n
+        for line in samples:
+            pair = list(map(float, line.split()))
+            assert len(pair) == 2 and all(abs(x-y)<1e-6 for x,y in zip(pair, expected)), line
+    assert tuned == grid
+    assert fw.read_symbol("current_props") == fw.initial_props
+    assert fw.read_symbol("sweep_enabled") == bytes([running])
+    assert command("data", 1) == ["S11 only"]
+    assert len(command("frequencies")) == 501
+
+assert not command("scan", 50000, 51000, 11)
+fw.set_field("uwTick", 0, "<I", 10001)
+assert command("data", 1) == ["S11 only"]
+for args in [(50000, 51000, 102), (49999, 51000, 11), (50000, 1000000001, 11),
+             (50000, 50009, 11), (51000, 50000, 11), (50000, 51000, 1)]:
+    tuned.clear()
+    assert command("scan", *args) == ["Invalid grid or mode"] and not tuned
+print("ARM Saver scans passed for 11, 51 and 101 points, both channels, expiry and range checks")

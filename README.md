@@ -95,16 +95,16 @@ The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `
 
 ## Desktop software compatibility
 
-**NanoVNA-Saver v0.7.3 has limited protocol overlap with base14.35. Do not rely on live sweeps.** A program that worked with the original Deepelec 1.0.5 firmware may need changes.
+**NanoVNA-Saver v0.7.3 live sweeps require base14.37 or later.** Earlier builds could identify themselves but lacked the `scan` command. Start in SWR Analyzer, Smith or Transmission, close other serial clients and select the instrument in Saver. Keep the range within **50 kHz to 1 GHz**, even if Saver offers a higher limit.
 
-| Function | What we checked |
-| --- | --- |
-| Identification | The unit replies to a carriage return with a `ch>` prompt. Its `info` contains `NanoVNA-F`, which matches [Saver’s device detection](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/Hardware/Hardware.py). |
-| Sweep control | The [NanoVNA-F driver](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/Hardware/NanoVNA_F.py) inherits [version-based scan selection](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/Hardware/NanoVNA.py). The reported version `0.2.0-base14.35` selects `scan`. Our unit returned `Command not recognised.` for that command. The separate `hostscan` extension uses a different protocol. |
-| Readback | In SWR mode, `frequencies` and `data 0` returned 501 frequencies and 501 finite complex S11 readings from 50 kHz to 1 GHz. `data 1` returned `S11 only`. Select Transmission S21 for through measurements. |
-| Screenshots | Saver expects a raw pixel stream after the echo. This firmware adds a header and checksum. Use [capture_usb.py](tools/capture_usb.py) for a verified PNG. |
+On HW3.1 we ran the tagged [NanoVNA-F driver](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/Hardware/NanoVNA.py) and [sweep reader](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/SweepWorker.py) over USB without the graphical interface. Detection and 11-, 51- and 101-point segments returned matching frequency, S11 and S21 counts. A 101-point segment from 50 kHz to 1 GHz took 2.72 seconds including USB readback.
 
-These are live USB checks and a review of the tagged driver. We have not run a complete Saver desktop session or tested every other client. For offline analysis, [export an S1P file](MANUAL.md#save-and-retrieve-trace-data) from SWR or Smith and open it in a Touchstone reader. Transmission exports complex S21 as CSV.
+- Each `scan start stop count` acquires both channels. Read `frequencies`, `data 0` and `data 1` in order. The snapshot expires after 10 seconds or the S21 read. **Calibrate in Saver** because these samples are raw.
+- A single scan leaves the front-panel grid unchanged. After a multi-segment sweep Saver separately sends `sweep` and `resume`, which can change the instrument range, point count and run state.
+- Local SWR and Smith sweeps remain S11-only. The separate `hostscan` protocol is unchanged.
+- Saver expects a different screenshot format. Use [capture_usb.py](tools/capture_usb.py) for a verified PNG.
+
+For offline analysis, [export an S1P file](MANUAL.md#save-and-retrieve-trace-data) from SWR or Smith and open it in a Touchstone reader. Transmission exports complex S21 as CSV.
 
 ## HW3.1 hardware findings
 
