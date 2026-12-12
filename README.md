@@ -4,7 +4,7 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector netw
 
 **Only HW3.1 has been tested.** Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Operating manual](MANUAL.md) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Operating manual](MANUAL.md) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ![SWR Analyzer running a 501-point sweep on a NanoVNA-F HW3.1](docs/images/swr.png)
 
@@ -31,7 +31,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 | Transmission sampling | Sweep presets up to 301 points | **2–101 points** for S21, with log magnitude and phase |
 | Frequency range | Guide shows 10 kHz–1.5 GHz | 50 kHz–1 GHz for measurements, up to 270 MHz for generators |
 | Markers | Four markers, maximum/minimum, search, tracking and delta | **Eight colour-coded markers**, automatic dips, peaks or both, manual pins, dragging and a list of readings |
-| Marker memory | Named marker sets are not listed in the guide | Three reusable sets retain manual frequencies and automatic search settings |
+| Marker memory | Named marker sets are not listed in the guide | Three saved sets with [USB import and export](#export-and-import-markers) retain exact manual frequencies and automatic search settings |
 | Settings after power-off | Save Config and numbered save/recall slots | Automatically restores mode, sweep, display and marker settings. Analysers start running and generators start off |
 | SWR comparisons | Reference position and value adjust the display scale | **Reference A and B** each retain a captured curve across restarts after **Save**. Show, hide or recolour either trace |
 | Transmission reference | Thru and isolation calibration | Also save a through baseline and zero magnitude or phase against it |
@@ -92,6 +92,59 @@ python tools/build.py --sdk ../STM32CubeF1
 ```
 
 The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `bin` directory if needed. The diagnostic `--read-only-storage` build disables persistent writes. See [development notes](DEVELOPMENT.md#build-and-verify) and [hardware tests](HARDWARE-TEST.md).
+
+## USB tools and marker sets
+
+Use the instrument in **normal operating mode** with a USB data cable. Close other programs using its serial port. Run the examples from the firmware source folder and replace `COM10` with your port, such as `/dev/ttyACM0` on Linux.
+
+### Export and import markers
+
+The three saved sets each hold **eight marker slots (M1–M8)**. Use these to move an antenna setup between instruments or keep a collection of profiles on your computer. A set contains exact manual frequencies in Hz, the automatic search type (dips, peaks or both), the requested count and excluded slots. Save the trace separately if you also need the measured values.
+
+1. To back up the markers currently on the chart, choose **Markers → Sets → Save 1**. If slot 1 already holds the set you want, skip this step.
+2. Export slot 1 to a new JSON file with [marker_sets.py](tools/marker_sets.py).
+
+```sh
+python -m pip install pyserial
+python tools/marker_sets.py export 1 antenna.json --port COM10
+```
+
+3. Choose a destination slot. **Import replaces its saved contents.** Back up the destination first if needed. This example writes slot 3 and reads it back to verify the transfer.
+
+```sh
+python tools/marker_sets.py import 3 antenna.json --port COM10
+```
+
+4. Set the sweep range, then tap **Markers → Sets → Load 3** to apply the set. A successful import enables the corresponding **Load** button immediately. Frequencies outside the sweep are skipped. Widen the range and load the set again to include them.
+
+In Studio, open **Manage markers**, choose the device slot and write source, then select **Write to slot**. **Read and load slot** brings the saved set into Studio. Use **Load** on the instrument to apply it there.
+
+On the instrument, tap a row in **Markers → Type** to switch that marker between manual and automatic operation. **Dips**, **Peaks** and **Both** apply to the automatic search. **Searching** means a requested marker has no qualifying result yet. A manual marker keeps its exact frequency as the sweep changes. A `~` before a finite reading indicates the nearest available sample was used. See the [marker guide](MANUAL.md#markers) for pinning, dragging and finding nearby features.
+
+### Other USB functions
+
+| Task | Command or tool |
+| --- | --- |
+| Manage trace files | [trace_usb.py](tools/trace_usb.py) reports free space, lists, saves, downloads and deletes traces, and exports a completed sweep directly to the computer. [File examples](MANUAL.md#save-and-retrieve-trace-data) |
+| Save one screenshot | [capture_usb.py](tools/capture_usb.py) reads the native display, verifies the checksum and saves a PNG. |
+| Refresh a remote display | [capture_tiles.py](tools/capture_tiles.py) checks `capture codecs` for `tiles 1`, requests an initial frame with `capture tiles 0`, then uses the previous sequence number to request changed 32 × 32 tiles. Indexed colours and raw RGB565 fallback preserve the display colours. |
+| Control the front panel | `capture panel` returns `panel 1`. Use `capture frame` for the LCD and `capture X Y` for a tap in native screen coordinates. With Y set to 0, X values `-1`, `-2`, `-3` and `-4` send Up, Down, centre and long centre respectively. |
+| Acquire measurements | [Host scans and Saver compatibility](#desktop-software-compatibility) covers S11-only reads, two-channel scans and the Saver command sequence. |
+
+The screenshot tools also require Pillow. The repeat example saves the last of five frames.
+
+```sh
+python -m pip install pyserial pillow
+python tools/trace_usb.py --port COM10 list
+python tools/capture_usb.py --port COM10 screen.png
+python tools/capture_tiles.py --port COM10 --count 5 --interval 1 --output last.png
+```
+
+### Serial commands for marker sets
+
+Send ASCII commands terminated by carriage return and read through the `ch> ` prompt. For slot numbers 1–3, `mset 1` returns `EMPTY` or `MSET1 flags hz1 hz2 hz3 hz4 hz5 hz6 hz7 hz8`. To write, send `mset 1 flags hz1 hz2 hz3 hz4 hz5 hz6 hz7 hz8 !` with decimal values. Require `OK`, then query the slot again to verify it. A rejected write returns `ERR`.
+
+Use zero for a slot without a manual frequency. Bits 0–1 of `flags` select dips (0), peaks (1) or both (2). Bits 2–5 hold the automatic count (0–8), and bits 6–13 exclude M1–M8 from automatic placement. The [Python utility](tools/marker_sets.py) handles this encoding and converts empty manual entries to JSON `null`.
 
 ## Desktop software compatibility
 
