@@ -92,7 +92,7 @@
 
 /* The queue used to hold received characters. */
 static QueueHandle_t xRxedChars;
-static QueueHandle_t xCharsForTx;
+
 
 /*-----------------------------------------------------------*/
 
@@ -106,29 +106,10 @@ static QueueHandle_t xCharsForTx;
  */
 xComPortHandle xSerialPortInitMinimal( unsigned long ulWantedBaud, unsigned portBASE_TYPE uxQueueLength )
 {
-  xComPortHandle xReturn;
-  // USART_InitTypeDef USART_InitStructure;
-  // NVIC_InitTypeDef NVIC_InitStructure;
-  // GPIO_InitTypeDef GPIO_InitStructure;
-
-  /* Create the queues used to hold Rx/Tx characters. */
-  xRxedChars = xQueueCreate( uxQueueLength, ( unsigned portBASE_TYPE ) sizeof( signed char ) );
-  xCharsForTx = xQueueCreate( uxQueueLength + 1, ( unsigned portBASE_TYPE ) sizeof( signed char ) );
-  
-  /* If the queue/semaphore was created correctly then setup the serial port
-  hardware. */
-  if( ( xRxedChars != serINVALID_QUEUE ) && ( xCharsForTx != serINVALID_QUEUE ) )
-  {
-    // ...
-  }
-  else
-  {
-    xReturn = ( xComPortHandle ) 0;
-  }
-
-  /* This demo file only supports a single port but we have to return
-  something to comply with the standard demo header file. */
-  return xReturn;
+  /* CDC transmits directly. Only received bytes need a queue. */
+  (void)ulWantedBaud;
+  xRxedChars = xQueueCreate(uxQueueLength, sizeof(signed char));
+  return (xComPortHandle)xRxedChars;
 }
 /*-----------------------------------------------------------*/
 

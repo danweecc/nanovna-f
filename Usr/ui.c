@@ -823,7 +823,7 @@ get_marker_frequency(int marker)
     return -1;
   if (!antenna_marker_bank()[marker].enabled)
     return -1;
-  return antenna_frequency(antenna_marker_bank()[marker].index);
+  return antenna_marker_bank()[marker].frequency;
 }
 
 static void
@@ -1660,12 +1660,15 @@ static void draw_menu_button(const menuitem_t *menu, int i)
     fg=sweep_enabled?0xf986:0x67d2;
   }
   if(menu==lcr_items && i==6)caption=lcr_running?"PAUSE":"RUN";
-  char pin[]="PIN M1",automatic[]="AUTO M1";
-  if(menu==marker_edit_items && i==1){
-    automatic[6]+=marker_edit_slot;caption=automatic;
-  }
-  if(menu==antenna_manual_items && i<MARKER_COUNT && antenna_marker_is_auto(i)){
-    pin[5]+=i;caption=pin;
+  char marker_label[12];
+  int m=-1;
+  if(menu==antenna_kind_items && i==3)m=active_marker;
+  if(menu==marker_edit_items && i==1)m=marker_edit_slot;
+  if(menu==antenna_manual_items && i<MARKER_COUNT && antenna_marker_is_auto(i))m=i;
+  if(m>=0){
+    const char *action=menu==antenna_manual_items?"PIN":antenna_marker_is_auto(m)?"MANUAL":"AUTO";
+    snprintf(marker_label,sizeof marker_label,"%s M%d",action,m+1);
+    caption=marker_label;
   }
   if(menu==baseline_items && i==1)caption=zero_modes && mode_ref_matches()?"ZERO OFF":"ZERO ON";
   if(menu==antenna_line_items && i==1 && instrument_mode!=MODE_SWR)caption="SMOOTH";
@@ -1683,8 +1686,7 @@ static void draw_menu_button(const menuitem_t *menu, int i)
   int size=MENU_MEDIUM;
   if(caption_width(l1,size)>room || (two_lines && caption_width(l2,size)>room))
     size=MENU_SMALL;
-  if(menu==antenna_marker_items &&
-     (menu[i].reference==antenna_count_items || menu[i].reference==antenna_kind_items))
+  if(menu==antenna_marker_items && menu[i].reference==antenna_count_items)
     size=MENU_AUTO_MARKER;
   draw_menu_label(l1,center_x,center_y-(two_lines?12:0),fg,bg,size);
   if(two_lines)draw_menu_label(l2,center_x,center_y+12,fg,bg,size);
@@ -1772,7 +1774,7 @@ menu_apply_touch(void)
     touch_wait_stable_release();
     return;
   }
-  if(menu==antenna_marker_items && touch_x*2<PLOT_RIGHT_OPEN && touch_y*2>=54 && touch_y*2<54+42*MARKER_COUNT){
+  if((menu==antenna_marker_items || menu==antenna_kind_items) && touch_x*2<PLOT_RIGHT_OPEN && touch_y*2>=54 && touch_y*2<54+42*MARKER_COUNT){
     int m=(touch_y*2-54)/42;
     if(m<MARKER_COUNT && antenna_marker_bank()[m].enabled){
       previous_marker=active_marker;active_marker=m;

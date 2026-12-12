@@ -704,6 +704,10 @@ trace_get_value_string(int t, char *buf, int len, int index)
     return;
   }
   const float value = trace_value(type, samples, frequencies, sweep_points, index);
+  if (type == TRC_SWR && value > 999) {
+    chsnprintf(buf, len, S_INFINITY);
+    return;
+  }
   if (!isfinite(value)) {
     chsnprintf(buf, len, isnan(value) ? "--" : value < 0 ? "-INF" : "INF");
     return;

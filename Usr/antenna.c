@@ -233,7 +233,7 @@ void antenna_remove_marker(int m)
 
 int antenna_marker_is_auto(int m){return (auto_mask & (1u<<m))!=0;}
 
-int antenna_fix_marker(int m,uint32_t hz)
+static int pin_frequency(int m,uint32_t hz)
 {
   unsigned count=antenna_points();
   if(m<0 || m>=MARKER_COUNT || antenna_marker_is_auto(m) || hz<antenna_frequency(0) || hz>antenna_frequency(count-1))return 0;
@@ -242,7 +242,13 @@ int antenna_fix_marker(int m,uint32_t hz)
   marker_t *marker=&antenna_marker_bank()[m];
   marker->enabled=1;
   marker->frequency=hz;
-  marker->index=nearest_marker_index(hz);
+  return 1;
+}
+
+int antenna_fix_marker(int m,uint32_t hz)
+{
+  if(!pin_frequency(m,hz))return 0;
+  antenna_marker_bank()[m].index=nearest_marker_index(hz);
   antenna_invalidate();
   return 1;
 }
@@ -404,13 +410,29 @@ static float marker_prominence(int first,int end,int kind,float threshold)
   return p;
 }
 
+/* Reserve list rows only. Unmatched searches have no sample or chart tag. */
+unsigned antenna_pending_markers(void)
+{
+  marker_t *bank=antenna_marker_bank();
+  int remaining=antenna_auto_count;
+  unsigned pending=0;
+  for(int m=0;m<MARKER_COUNT;m++)
+    if(antenna_marker_is_auto(m))remaining--;
+  for(int m=0;m<MARKER_COUNT && remaining>0;m++){
+    if(bank[m].enabled || (excluded_auto_slots & (1u<<m)))continue;
+    pending|=1u<<m;
+    remaining--;
+  }
+  return pending;
+}
+
 const char *antenna_marker_type(int m)
 {
   marker_t *marker=&antenna_marker_bank()[m];
   if(!marker->enabled)return "Off";
   if(auto_mask & (1u<<m))return last_peak[m]?"Auto peak":"Auto dip";
-  int first=marker->index,last;
-  if(matches_grid() && first>0 && first+1<live.count){
+  if(matches_grid()){
+    int first=marker->index, last;
     while(first>0 && ratios[first-1]==ratios[first])first--;
     if(first>0){
       int kind=extremum_kind(first,&last);
@@ -418,7 +440,7 @@ const char *antenna_marker_type(int m)
       if(kind==AUTO_PEAKS)return "Manual peak";
     }
   }
-  return "Manual";
+  return "Fixed";
 }
 
 int antenna_find_marker(int direction, int kind)
@@ -454,9 +476,16 @@ void antenna_auto(void)
 {
   struct candidate { int index, peak; float rank; };
   static struct candidate best[MARKER_COUNT];
-  int available = 0, used = 0;
-  for (int m = 0; m < MARKER_COUNT; m++)
-    if (!(excluded_auto_slots & (1u<<m)) && (!antenna_marker_bank()[m].enabled || (auto_mask & (1u<<m)))) ++available;
+  /* The frequency is authoritative. Cache a sample index for this sweep only. */
+  marker_t *bank=antenna_marker_bank();
+  unsigned manual=0;
+  int available=0, used=0;
+  for(int m=0;m<MARKER_COUNT;m++){
+    if(bank[m].enabled && !antenna_marker_is_auto(m)){
+      manual|=1u<<m;
+      bank[m].index=nearest_marker_index(bank[m].frequency);
+    }else if(!(excluded_auto_slots & (1u<<m)))++available;
+  }
   int wanted = limit(antenna_auto_count, 0, available);
   float threshold=wanted && matches_grid()?marker_threshold():0;
   for (int i = 1; threshold && i+1 < live.count; i++) {
@@ -467,7 +496,7 @@ void antenna_auto(void)
       float prominence=marker_prominence(i,end,kind,threshold);
       int index = (i+end)/2, pinned = 0;
       for (int m=0; m<MARKER_COUNT; m++)
-        if (antenna_marker_bank()[m].enabled && !(auto_mask & (1u<<m)) && antenna_marker_bank()[m].index == index) pinned = 1;
+        if ((manual & (1u<<m)) && bank[m].index == index) pinned = 1;
       if (!pinned && prominence>0) {
         float rank = prominence;
         int pos = 0;
@@ -485,24 +514,24 @@ void antenna_auto(void)
   for (int j=0; j<used; j++) {
     int slot=-1, distance=10000;
     for (int m=0; m<MARKER_COUNT; m++) {
-      if (((assigned|excluded_auto_slots) & (1u<<m)) || (antenna_marker_bank()[m].enabled && !(auto_mask & (1u<<m)))) continue;
+      if ((assigned|manual|excluded_auto_slots) & (1u<<m)) continue;
       int d=(auto_mask & (1u<<m)) && (last_peak[m]==2 || last_peak[m]==best[j].peak) ?
-            abs(antenna_marker_bank()[m].index-best[j].index) : 1000+m;
+            abs(bank[m].index-best[j].index) : 1000+m;
       if (d < distance) {distance=d; slot=m;}
     }
     if (slot<0) break;
     assigned |= 1u<<slot;
-    antenna_marker_bank()[slot].enabled=1;
-    antenna_marker_bank()[slot].index=best[j].index;
-    antenna_marker_bank()[slot].frequency=antenna_frequency(best[j].index);
+    bank[slot].enabled=1;
+    bank[slot].index=best[j].index;
+    bank[slot].frequency=antenna_frequency(best[j].index);
     last_peak[slot]=best[j].peak;
   }
   for (int m=0;m<MARKER_COUNT;m++)
-    if ((auto_mask & ~assigned) & (1u<<m)) antenna_marker_bank()[m].enabled=0;
+    if ((auto_mask & ~assigned) & (1u<<m)) bank[m].enabled=0;
   auto_mask=assigned;
-  if (active_marker<0 || !antenna_marker_bank()[active_marker].enabled) {
+  if (active_marker<0 || !bank[active_marker].enabled) {
     active_marker=-1;
-    for (int m=0; m<MARKER_COUNT; m++) if (antenna_marker_bank()[m].enabled) {active_marker=m;break;}
+    for (int m=0; m<MARKER_COUNT; m++) if (bank[m].enabled) {active_marker=m;break;}
   }
 }
 
@@ -948,13 +977,19 @@ int antenna_marker_y(int m) {if(!matches_grid())return MISSING;
   int i=antenna_marker_bank()[m].index;
   return instrument_mode==MODE_SMITH?smith_coord(i,1):ypixel(ratios[i]);}
 
+static char sample_prefix(int m)
+{
+  const marker_t *marker=&antenna_marker_bank()[m];
+  return marker->frequency==antenna_frequency(marker->index)?' ':'~';
+}
+
 void antenna_marker_readout(int m,char *out,unsigned len)
 {
   if (m<0 || !antenna_marker_bank()[m].enabled) {snprintf(out,len,"Off");return;}
   float v=matches_grid()?ratios[antenna_marker_bank()[m].index]:NAN;
   if (isnan(v)) snprintf(out,len,"--");
   else if (!isfinite(v) || v>999) snprintf(out,len,S_INFINITY);
-  else snprintf(out,len,"%.2f",(double)v);
+  else snprintf(out,len,sample_prefix(m)=='~'?"~%.2f":"%.2f",(double)v);
 }
 
 static void invalidate_rect(int x1,int y1,int x2,int y2)
@@ -1134,7 +1169,7 @@ static void smith_marker_rows(void)
     unsigned index=bank[m].index;
     if(index>=antenna_points())strcpy(freq,"--");
     else{
-      mhz(freq,sizeof freq,antenna_frequency(index),6);
+      mhz(freq,sizeof freq,bank[m].frequency,6);
       if(ready){
         float z[2]={live.sample[index][0],live.sample[index][1]},r,x;
         reflection_impedance(z,&r,&x);
@@ -1146,7 +1181,7 @@ static void smith_marker_rows(void)
         }else if(z[0]==1 && z[1]==0)strcpy(impedance,"Open");
       }
     }
-    snprintf(line,sizeof line,"%cM%d %13s  %s",m==active_marker?'>':' ',m+1,freq,impedance);
+    snprintf(line,sizeof line,"%cM%d %13s %c%s",m==active_marker?'>':' ',m+1,freq,index<antenna_points()?sample_prefix(m):' ',impedance);
     label(6,SMITH_MARKER_TOP+row*SMITH_MARKER_ROW_HEIGHT,antenna_marker_colors[m],1,line);
     row++;
   }
@@ -1243,14 +1278,14 @@ footer:
   if(active_marker>=0 && antenna_marker_bank()[active_marker].enabled) {
     int i=antenna_marker_bank()[active_marker].index;
     antenna_marker_readout(active_marker,value,sizeof value);
-    mhz(freq,sizeof freq,antenna_frequency(i),6);
+    mhz(freq,sizeof freq,antenna_marker_bank()[active_marker].frequency,6);
     snprintf(buf,sizeof buf,"M%d  %s MHz   %s %s%s",active_marker+1,freq,value,mode_unit(),
       i==0 || i==antenna_points()-1?"  EDGE":"");
     if(instrument_mode==MODE_SMITH && matches_grid()){
       float z[2]={live.sample[i][0],live.sample[i][1]},r,x;
       reflection_impedance(z,&r,&x);
-      if(isfinite(r) && isfinite(x))snprintf(buf,sizeof buf,"M%d  %s MHz  %.1f %+.1fj " S_OHM,active_marker+1,freq,r,x);
-      else snprintf(buf,sizeof buf,"M%d  %s MHz  Open",active_marker+1,freq);
+      if(isfinite(r) && isfinite(x))snprintf(buf,sizeof buf,"M%d  %s MHz %c%.1f %+.1fj " S_OHM,active_marker+1,freq,sample_prefix(active_marker),r,x);
+      else snprintf(buf,sizeof buf,"M%d  %s MHz %cOpen",active_marker+1,freq,sample_prefix(active_marker));
     }
     label(5,MARKER_READOUT_Y,antenna_marker_colors[active_marker],1,buf);
   }

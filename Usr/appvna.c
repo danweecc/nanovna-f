@@ -377,7 +377,7 @@ static void cmd_saveconfig(BaseSequentialStream *chp, int argc, char *argv[])
   chprintf(chp, result == 0 ? "Config saved.\r\n" : "Config save failed.\r\n");
 }
 static const CLI_Command_Definition_t x_cmd_saveconfig = {
-"saveconfig", "usage: saveconfig\r\n", (shellcmd_t)cmd_saveconfig, 0};
+"saveconfig", "saveconfig\r\n", (shellcmd_t)cmd_saveconfig, 0};
 
 /*
 =======================================
@@ -706,7 +706,7 @@ static void cmd_gamma(BaseSequentialStream *chp, int argc, char *argv[])
   chprintf(chp, "%f %f\r\n", gamma[0], gamma[1]);
 }
 static const CLI_Command_Definition_t x_cmd_gamma = {
-"gamma", "usage: gamma\r\n", (shellcmd_t)cmd_gamma, -1};
+"gamma", "gamma\r\n", (shellcmd_t)cmd_gamma, -1};
 #endif
 
 #if 0
@@ -1491,7 +1491,7 @@ static void cmd_pwm(BaseSequentialStream *chp, int argc, char *argv[])
   __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, (uint16_t)(2000*duty));
 }
 static const CLI_Command_Definition_t x_cmd_pwm = {
-"pwm", "usage: pwm {0.0-1.0}\r\n", (shellcmd_t)cmd_pwm, -1};
+"pwm", "pwm {0.0-1.0}\r\n", (shellcmd_t)cmd_pwm, -1};
 
 /*
 =======================================
@@ -1518,7 +1518,7 @@ static void cmd_beep(BaseSequentialStream *chp, int argc, char *argv[])
   dbprintf("usage: beep on/off\r\n");
 }
 static const CLI_Command_Definition_t x_cmd_beep = {
-"beep", "usage: beep on/off\r\n", (shellcmd_t)cmd_beep, -1};
+"beep", "beep on/off\r\n", (shellcmd_t)cmd_beep, -1};
 
 /*
 =======================================
@@ -1568,7 +1568,7 @@ usage:
   dbprintf("usage: lcd X Y WIDTH HEIGHT FFFF\r\n");
 }
 static const CLI_Command_Definition_t x_cmd_lcd = {
-"lcd", "usage: lcd X Y WIDTH HEIGHT FFFF\r\n", (shellcmd_t)cmd_lcd, -1};
+"lcd", "lcd X Y WIDTH HEIGHT FFFF\r\n", (shellcmd_t)cmd_lcd, -1};
 
 /*
 =======================================
@@ -1611,7 +1611,7 @@ static void cmd_task(BaseSequentialStream *chp, int argc, char *argv[])
   CDC_Transmit_FS((uint8_t* )chp, strlen(chp));
 }
 static const CLI_Command_Definition_t x_cmd_task = {
-"task", "usage: task\r\n", (shellcmd_t)cmd_task, -1};
+"task", "task\r\n", (shellcmd_t)cmd_task, -1};
 
 static void eterm_set(int term, float re, float im)
 {
@@ -2065,7 +2065,7 @@ static void cmd_cal(BaseSequentialStream *chp, int argc, char *argv[])
 
   char *cmd = argv[0];
   if(antenna_dense_count && (!strcmp(cmd,"thru") || !strcmp(cmd,"isoln"))){
-    chprintf(chp,"Two-port calibration supports up to 101 points\r\n");
+    chprintf(chp,"Two-port cal: max 101 points\r\n");
     return;
   }
   if (strcmp(cmd, "load") == 0) {
@@ -2398,7 +2398,7 @@ usage:
     chprintf(chp, "trace {0|1|2|3|all} [logmag|phase|delay|smith|polar|linear|swr|real|imag|r|x|z|q|off] [src]\r\n");
 }
 static const CLI_Command_Definition_t x_cmd_trace = {
-"trace", "usage: trace {id}\r\n", (shellcmd_t)cmd_trace, -1};
+"trace", "trace {id}\r\n", (shellcmd_t)cmd_trace, -1};
 
 void set_electrical_delay(float picoseconds)
 {
@@ -2424,7 +2424,7 @@ static void cmd_edelay(BaseSequentialStream *chp, int argc, char *argv[])
   }
 }
 static const CLI_Command_Definition_t x_cmd_edelay = {
-"edelay", "usage: edelay {id}\r\n", (shellcmd_t)cmd_edelay, -1};
+"edelay", "edelay {id}\r\n", (shellcmd_t)cmd_edelay, -1};
 
 static void cmd_marker(BaseSequentialStream *chp, int argc, char *argv[])
 {
@@ -2510,7 +2510,7 @@ static void cmd_touchcal(BaseSequentialStream *chp, int argc, char *argv[])
     osThreadResume(Task001Handle);
 }
 static const CLI_Command_Definition_t x_cmd_touchcal = {
-"touchcal", "usage: touchcal\r\n", (shellcmd_t)cmd_touchcal, -1};
+"touchcal", "touchcal\r\n", (shellcmd_t)cmd_touchcal, -1};
 
 static void cmd_touchtest(BaseSequentialStream *chp, int argc, char *argv[])
 {
@@ -2537,7 +2537,7 @@ static void cmd_touchtest(BaseSequentialStream *chp, int argc, char *argv[])
 
 }
 static const CLI_Command_Definition_t x_cmd_touchtest = {
-"touchtest", "usage: touchtest\r\n", (shellcmd_t)cmd_touchtest, -1};
+"touchtest", "touchtest\r\n", (shellcmd_t)cmd_touchtest, -1};
 
 static void cmd_frequencies(BaseSequentialStream *chp, int argc, char *argv[])
 {
@@ -2552,7 +2552,7 @@ static void cmd_frequencies(BaseSequentialStream *chp, int argc, char *argv[])
   }
 }
 static const CLI_Command_Definition_t x_cmd_frequencies = {
-"frequencies", "usage: frequencies\r\n", (shellcmd_t)cmd_frequencies, -1};
+"frequencies", "frequencies\r\n", (shellcmd_t)cmd_frequencies, -1};
 
 static void cmd_test(BaseSequentialStream *chp, int argc, char *argv[])
 {
@@ -2675,7 +2675,7 @@ static void cmd_test(BaseSequentialStream *chp, int argc, char *argv[])
 #endif
 }
 static const CLI_Command_Definition_t x_cmd_test = {
-"test", "usage: test\r\n", (shellcmd_t)cmd_test, -1};
+"test", "test\r\n", (shellcmd_t)cmd_test, -1};
 
 static void cmd_gain(BaseSequentialStream *chp, int argc, char *argv[])
 {
@@ -2867,15 +2867,15 @@ static void cmd_rfdiag(BaseSequentialStream *chp, int argc, char *argv[])
 }
 
 static const CLI_Command_Definition_t x_cmd_rfdiag = {
-  "rfdiag", "rfdiag: receiver and sweep status\r\n", (shellcmd_t)cmd_rfdiag, 0
+  "rfdiag", "rfdiag: RF status\r\n", (shellcmd_t)cmd_rfdiag, 0
 };
 
 static const CLI_Command_Definition_t x_cmd_development_version = {
-  "version", "version: report the development build version\r\n",
+  "version", "version: firmware build\r\n",
   (shellcmd_t)cmd_development_version, 0
 };
 static const CLI_Command_Definition_t x_cmd_development_info = {
-  "info", "info: report the development build target\r\n",
+  "info", "info: build target\r\n",
   (shellcmd_t)cmd_development_info, 0
 };
 #endif

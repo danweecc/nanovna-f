@@ -31,10 +31,9 @@ void marker_set_action(int item)
     active_marker=previous_marker=-1;
     memset(bank,0,sizeof(marker_t)*MARKER_COUNT);
     for(int m=0;m<MARKER_COUNT;m++)
-      if(s->hz[m])antenna_fix_marker(m,s->hz[m]);
+      if(s->hz[m])pin_frequency(m,s->hz[m]);
     antenna_auto_kind=s->kind;antenna_auto_count=s->count;
     excluded_auto_slots=s->excluded;
-    antenna_auto();
   }
 }
 
@@ -175,16 +174,16 @@ __attribute__((noipa)) void session_restore(void)
   saved_signature=session_pack(p);
   session_ready=1;
 }
-void session_poll(int immediate)
+static void session_save(int immediate,int force)
 {
 #ifndef NANOVNA_CAL_STORAGE_READONLY
   if(!session_ready) return;
   uint32_t now=HAL_GetTick();
-  if((!immediate || session_io_error) && now-last_check<1500) return;
+  if(!force && (!immediate || session_io_error) && now-last_check<1500) return;
   last_check=now;
   session_t *p=(void *)lcd_buffer;
   uint32_t sig=session_pack(p);
-  if(sig==saved_signature && !session_io_error) return;
+  if(!force && sig==saved_signature && !session_io_error) return;
   uint32_t next=session_generation+1;
   p->generation=next;
   uint32_t sum=p->checksum=reference_checksum(p,offsetof(session_t,checksum));
@@ -192,6 +191,10 @@ void session_poll(int immediate)
      p->checksum!=sum){session_io_error=1; return;}
   session_generation=next; saved_signature=sig; session_io_error=0;
 #endif
+}
+void session_poll(int immediate)
+{
+  session_save(immediate,0);
 }
 /* Each stored manual pin has a frequency in Hz. Zero reserves that slot for
  * automatic placement, subject to the exclusion mask. */
@@ -237,7 +240,8 @@ void marker_set_usb(int argc,const char *argv[])
   if(session_ready){
     marker_set_t old=*s;
     *s=next;
-    session_poll(1);
+    /* Explicit imports must complete a verified write even during retry backoff. */
+    session_save(1,1);
     if(!session_io_error){
       if(!old.valid)refresh_marker_set_button(slot-1);
       console_printf("OK\r\n");return;

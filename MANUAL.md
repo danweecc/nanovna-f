@@ -172,17 +172,19 @@ In this example M1 and M2 track dips. M3 stays at 14.175 MHz, so you can watch w
 
 | Task | How to do it |
 | --- | --- |
-| Track minima or maxima | Choose **Auto Type → Dips**, **Peaks** or **Both**, then **Auto Count → 1–8**. Choosing a type while the count is off starts one automatic marker. |
-| Set a fixed frequency | Choose **Manual →** an unused slot, enter an in-range frequency and tap its unit. The reading comes from the nearest measured point. |
+| Track minima or maxima | Choose **Type → Dips**, **Peaks** or **Both**, then **Auto Count → 1–8**. The search applies to all automatic markers. Choosing a type while the count is off starts one automatic marker. |
+| Set a fixed frequency | Choose **Manual →** an unused slot, enter an in-range frequency and tap its unit. The frequency stays exactly as entered or loaded. A **~** before a finite reading means it comes from the nearest sweep point. Narrow the sweep or increase the point count to bring samples closer together. |
 | Move a manual marker | Drag its solid tag, or choose **Manual → M3 → Frequency** to edit M3 precisely. The physical arrows move a selected manual marker one sample at a time. On Smith, drag along the trace. |
-| Freeze an automatic result | Under **Manual**, tap **Pin M1** for M1. The outlined tag becomes solid and you can drag it. The automatic count drops by one. |
-| Restore automatic tracking | Choose **Manual → M1 → Auto M1**. The next search can move it to a different frequency. |
+| Freeze an automatic result | In **Type**, tap the M1 row and choose **Manual M1**. You can also use **Manual → Pin M1**. The outlined tag becomes solid and you can drag it. The automatic count drops by one. |
+| Restore automatic tracking | In **Type**, tap the M1 row and choose **Auto M1**. The next search can move it to a different frequency. |
 | Step through nearby features | Select a manual marker, then use **Find → Prev Dip**, **Next Dip**, **Prev Peak** or **Next Peak**. Pin an automatic marker first. |
 | Hide clutter | **Hide tags** hides the chart labels while retaining the markers. **Show tags** brings them back. |
 | Remove markers | **Delete → M1** removes one slot. **Auto Count → Off** leaves manual markers. **All Off** clears both kinds. |
 | Reuse a setup | **Sets → Save 1**, **Save 2** or **Save 3** stores the current setup. **Load** replaces the current markers with the chosen set. |
 
-Automatic tags cannot be dragged. The search favours distinct valleys and crests, so fewer than the requested number may qualify. Manual markers also occupy slots. On Smith the search uses reflection magnitude, and on Transmission it uses the selected view.
+A manual marker shows **Manual dip** or **Manual peak** when its nearest sample is a local minimum or maximum. Elsewhere it shows **Fixed**. The label can change as the trace moves while the marker frequency stays fixed.
+
+Automatic tags cannot be dragged. The search favours distinct valleys and crests, so fewer than the requested number may qualify. Each unmatched automatic marker shows **Searching** in the frequency column until a sweep finds a match. **Off** means the slot is unused. Manual markers also occupy slots. On Smith the search uses reflection magnitude, and on Transmission it uses the selected view.
 
 A set stores manual frequencies and automatic search settings. It does not store the measured trace. When loading a set, manual frequencies outside the current range are skipped. Restore the original range and load the set again to recover them. Automatic positions are found again from new data.
 
@@ -208,7 +210,7 @@ Use a new filename for each export. The JSON file lists M1 through M8 in order. 
 
 1. Choose the band or range and point count. [Calibrate](#calibration) at the end of the feed line you want to use as the measurement plane.
 2. Connect the antenna. Keep nearby objects and your hand clear while comparing sweeps.
-3. Choose **Markers → Auto Type → Dips**, then set **Auto Count**. For a multiband antenna start with two or three. Narrow the range around a dip for more detail.
+3. Choose **Markers → Type → Dips**, then set **Auto Count**. For a multiband antenna start with two or three. Narrow the range around a dip for more detail.
 4. Tap the left scale or open **Style → SWR Scale**. Choose **Auto**, a preset upper limit of 2, 4, 5, 10 or 20, or **Custom → Lower / Upper**. A clipped trace can be above the displayed limit. Increase the upper limit to see it again.
 
 ### Compare antenna adjustments
@@ -378,7 +380,7 @@ Choose a fresh filename. Wait for **checksum OK** before using the controls. The
 
 | Symptom | What to check |
 | --- | --- |
-| A dip disappeared after changing range | Wait for a full sweep. Check **Auto Type**, **Auto Count**, the new limits and **Show tags**. Zoom in or increase the point count. |
+| A dip disappeared after changing range | Wait for a full sweep. Check **Type**, **Auto Count**, the new limits and **Show tags**. Zoom in or increase the point count. |
 | A marker will not move | An outlined tag is automatic. Use **Manual → Pin** for that slot first. |
 | The sweep ends earlier than requested | Check **Step** and the mode’s point limit. Set both endpoints again, then use **Points** to preserve the span. |
 | A reference cannot be saved | Check that Capture succeeded, that the build supports writes and that the storage status is healthy. Keep the unit powered while a capture remains unsaved. |

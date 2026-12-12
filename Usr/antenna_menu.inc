@@ -183,6 +183,18 @@ static void remove_slot(int item)
   ensure_selection();
   draw_menu();
 }
+static void change_marker_type(int item)
+{
+  (void)item;
+  int m=active_marker;
+  if(m<0)return;
+  if(antenna_marker_is_auto(m)){
+    select_manual(m);
+  }else{
+    antenna_unpin(m);
+    refresh_setting();
+  }
+}
 static void auto_kind(int item)
 {
   antenna_allow_auto_slots();
@@ -272,13 +284,15 @@ static const menuitem_t antenna_count_items[]={
  AC("OFF",auto_count),AC("1",auto_count),AC("2",auto_count),AC("3",auto_count),
  AC("4",auto_count),AC("5",auto_count),AC("6",auto_count),AC("7",auto_count),AC("8",auto_count),AB,AE};
 static const menuitem_t antenna_kind_items[]={
- AC("DIPS",auto_kind),AC("PEAKS",auto_kind),AC("BOTH",auto_kind),AB,AE};
+ AC("DIPS",auto_kind),AC("PEAKS",auto_kind),AC("BOTH",auto_kind),
+ AC("SELECT M",change_marker_type),AB,AE};
 static const menuitem_t antenna_find_items[]={
  AC("PREV DIP",find_extremum),AC("NEXT DIP",find_extremum),
  AC("PREV PEAK",find_extremum),AC("NEXT PEAK",find_extremum),AB,AE};
 static void use_marker_set(int item)
 {
   marker_set_action(item);
+  if(item<3)antenna_auto();
   refresh_setting();
   panel_text(405,item<3?"Set loaded":session_io_error?"Save failed":"Set saved",0xfe8a);
 }
@@ -292,7 +306,7 @@ void refresh_marker_set_button(int slot)
     draw_menu_button(marker_sets_items,slot);
 }
 static const menuitem_t antenna_marker_items[]={
- AS("MANUAL",antenna_manual_items),AS("AUTO TYPE",antenna_kind_items),AS("AUTO COUNT",antenna_count_items),
+ AS("MANUAL",antenna_manual_items),AS("TYPE",antenna_kind_items),AS("AUTO COUNT",antenna_count_items),
  AS("FIND",antenna_find_items),
  AS("DELETE",antenna_remove_items),AC("ALL OFF",clear_markers),AS("SETS",marker_sets_items),AB,AE};
 static const menuitem_t antenna_ref_actions[]={
@@ -456,15 +470,18 @@ static void draw_marker_rows(int force)
   const menuitem_t *menu=menu_stack[menu_current_level];
   if(ui_mode!=UI_MENU || !marker_panel(menu))return;
   static int find_locked;
-  if(menu==antenna_marker_items){
-    int locked=active_marker>=0 && antenna_marker_is_auto(active_marker);
+  if(menu==antenna_marker_items || menu==antenna_kind_items){
+    int locked=active_marker<0 ? -1 : 2*active_marker+antenna_marker_is_auto(active_marker);
     if(!force && locked!=find_locked)draw_menu_button(menu,3);
     find_locked=locked;
   }
+  unsigned pending=antenna_pending_markers();
   for(int m=0;m<MARKER_COUNT;m++){
+    int searching=pending & (1u<<m);
     int enabled=antenna_marker_bank()[m].enabled, selected=m==active_marker && enabled;
-    unsigned hz=enabled?antenna_frequency(antenna_marker_bank()[m].index):0;
-    const char *type=antenna_marker_type(m);
+    unsigned hz=enabled?antenna_marker_bank()[m].frequency:0;
+    const char *type=searching ? (antenna_auto_kind==AUTO_DIPS?"Auto dip":
+      antenna_auto_kind==AUTO_PEAKS?"Auto peak":"Auto both") : antenna_marker_type(m);
     char swr[12];
     antenna_marker_readout(m,swr,sizeof swr);
     if(!force && last[m].hz==hz && last[m].enabled==enabled &&
@@ -479,11 +496,13 @@ static void draw_marker_rows(int force)
     if(selected)nt35510_fill(18,y+2,4,20,color);
     char id[]={'M',(char)('1'+m),0}, frequency_text[20];
     marker_column(id,MARKER_ID_X,y,color);
-    marker_column(type,MARKER_TYPE_X,y,enabled?color:0xb618);
+    marker_column(type,MARKER_TYPE_X,y,enabled || searching?color:0xb618);
+    if(searching)marker_column("Searching",MARKER_FREQ_X,y,0xb618);
     if(enabled){
       snprintf(frequency_text,sizeof frequency_text,"%u.%06u",hz/1000000,hz%1000000);
       number_at(MARKER_FREQ_X+82,y,frequency_text,color);
-      number_at(MARKER_SWR_X+30,y,swr,color);
+      if(swr[0]==S_INFINITY[0])marker_column(swr,MARKER_SWR_X,y,color);
+      else number_at(MARKER_SWR_X+30,y,swr,color);
     }
   }
 }
@@ -500,6 +519,7 @@ static int menu_disabled(const menuitem_t *menu,int row)
     if(row==5)return !cal_captured || cal_age_known || (antenna_dense_count && (cal_captured&7)!=7);
     return antenna_dense_count && row>=3;
   }
+  if(menu==antenna_kind_items && row==3)return active_marker<0;
   if(menu==antenna_marker_items && row==3 && active_marker>=0)return antenna_marker_is_auto(active_marker);
   if(menu==antenna_remove_items && row>=0 && row<MARKER_COUNT)return !antenna_marker_bank()[row].enabled;
   return menu==antenna_ref_actions && row>=0 && row<(int)sizeof ref_menu_action && !antenna_ref_action_ready(ref_slot,ref_menu_action[row]);

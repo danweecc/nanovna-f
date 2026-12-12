@@ -103,6 +103,7 @@ int antenna_marker_is_auto(int id);
 int antenna_fix_marker(int id,uint32_t hz);
 void antenna_manual(int id);
 void antenna_unpin(int m);
+unsigned antenna_pending_markers(void);
 const char *antenna_marker_type(int id);
 int antenna_find_marker(int direction, int kind);
 void antenna_auto(void);
