@@ -100,6 +100,7 @@ static void meter_hz(unsigned hz,int y)
 static char meter_cache[5][28];
 /* Keep the decimal and unit stationary. Each digit overwrites its own
  * opaque cell, so a changing reading never blanks the whole display. */
+enum { LCR_DECIMALS = 1, LCR_PREFIX_OFFSET = LCR_DECIMALS + 2 };
 static void meter_primary(const char *s,uint16_t color)
 {
   const char *old=meter_cache[0], *dot=strchr(s,'.'), *prev=strchr(old,'.');
@@ -110,14 +111,14 @@ static void meter_primary(const char *s,uint16_t color)
     meter_text(*s=='I'?"Inductance":*s=='C'?"Capacitance":"Resistance",20,panel_portrait?110:128,32,color);
     prev=NULL;
   }
-  if(!prev || strcmp(dot+6,prev+6)){
+  if(!prev || strcmp(dot+LCR_PREFIX_OFFSET,prev+LCR_PREFIX_OFFSET)){
     nt35510_fill(unit,y+26,92,44,LCR_BG);
-    const char *suffix=dot+6+(dot[6]==' ');
+    const char *suffix=dot+LCR_PREFIX_OFFSET+(dot[LCR_PREFIX_OFFSET]==' ');
     int size=menu_width_at(suffix,42)>92?36:42;
     meter_text(suffix,unit,y+58-3*size/4,size,color);
   }
-  int dx=unit-12-4*46-24;
-  for(int i=-3;i<=4;i++){
+  int dx=unit-12-LCR_DECIMALS*46-24;
+  for(int i=-3;i<=LCR_DECIMALS;i++){
     char c=dot[i];
     if(prev && c==prev[i])continue;
     int x=i<=0?dx+i*46:dx+24+(i-1)*46;
@@ -234,16 +235,16 @@ void lcr_readout(float r,float x,unsigned hz,char *out)
   const char *prefix=resistive?" kMG":" munpf";
   /* Keep the larger unit down to 0.98 to prevent range chatter. */
   const char *last=strchr(meter_cache[0],'.');
-  char prior=last && *meter_cache[0]==*label?last[6]:0;
+  char prior=last && *meter_cache[0]==*label?last[LCR_PREFIX_OFFSET]:0;
   if(resistive){
-    while(prefix[1] && (v>=999.99995f || (v>=980 && prefix[1]==prior))){
+    while(prefix[1] && (v>=999.95f || (v>=980 && prefix[1]==prior))){
       v/=1000;prefix++;
     }
   }else{
-    while(prefix[1] && v<(*prefix==prior?.98f:.99999995f)){v*=1000;prefix++;}
+    while(prefix[1] && v<(*prefix==prior?.98f:.99995f)){v*=1000;prefix++;}
   }
-  if(!isfinite(v) || v>=999.99995f){strcpy(out,"Out of range");return;}
-  snprintf(out,28,"%s   %.4f %c%s",label,v,*prefix,units);
+  if(!isfinite(v) || v>=999.95f){strcpy(out,"Out of range");return;}
+  snprintf(out,28,"%s   %.*f %c%s",label,LCR_DECIMALS,v,*prefix,units);
 }
 static void lcr_scan_point(void)
 {
@@ -314,7 +315,7 @@ void lcr_poll(void)
   for(int i=1;i<=3;i++){
     float v=i==1?r:i==2?x:r>0?fabsf(x)/r:NAN;
     if(!isfinite(v) || !isfinite(r))strcpy(value,"---");
-    else snprintf(value,sizeof value,fabsf(v)<1000000?"%.4f":"%.4e",v);
+    else snprintf(value,sizeof value,fabsf(v)<1000000?"%.1f":"%.1e",v);
     meter_line(i,value,0xffff);
   }
   int full=(cal_status & (CALSTAT_ED|CALSTAT_ES|CALSTAT_ER))==(CALSTAT_ED|CALSTAT_ES|CALSTAT_ER);

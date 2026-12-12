@@ -53,7 +53,7 @@ assert calls==[1_000_000]*4
 v=cache()
 print(v)
 assert v[0].startswith('Inductance') and 'uH' in v[0] and abs(float(v[0].split()[1])-10)<.001
-assert abs(float(v[1])-2)<.001 and abs(float(v[2])-62.832)<.002 and abs(float(v[3])-31.416)<.002
+assert v[1:4]==["2.0", "62.8", "31.4"]
 # Follow actual cells through digit carries, erasure and unit changes.
 from unicorn.arm_const import UC_ARM_REG_R1
 cells={}
@@ -79,7 +79,7 @@ for portrait in (1,0):
         reading=cache()[0].split()
         assert reading[2]==('nH' if u==.95 else 'uH'),reading
         assert ''.join(cells[k] for k in sorted(cells))==reading[1],(cells,reading)
-        assert len(reading[1].split('.')[1])==4
+        assert len(reading[1].split('.')[1])==1
         pos=next(k for k in cells if cells[k]=='.')
         if decimal is None:decimal=pos
         assert pos==decimal and min(cells)>=(26 if portrait else 226) and max(cells)+46<=(372 if portrait else 572)
@@ -119,7 +119,7 @@ press(4)
 source=lambda hz:distorted(gamma(2+1j*math.tau*hz*10e-6))
 poll()
 v=cache()
-assert v[4]=='Fixture OSL' and abs(float(v[1])-2)<.001 and abs(float(v[2])-62.832)<.002,v
+assert v[4]=='Fixture OSL' and v[1:3]==["2.0", "62.8"],v
 press(3)
 assert word('lcr_hz')==10_000_000 and not word('fixture_mask')
 source=lambda hz: gamma(10+1j*(hz-5_100_000)/10000)
