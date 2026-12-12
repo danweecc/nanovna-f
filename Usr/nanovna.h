@@ -29,7 +29,7 @@ extern const MWCFONT font_12x24;
 extern int8_t welcom_8bit[];
 
 #ifdef NANOVNA_DEVELOPMENT_BUILD
-#define APP_VERSION  "0.2.0-base14.37"
+#define APP_VERSION  "0.2.0-base14.39"
 #else
 #define APP_VERSION  "v0.0.4"
 #endif

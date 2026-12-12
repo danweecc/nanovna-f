@@ -43,6 +43,15 @@ class Firmware:
                 symbol.name: (symbol['st_value'], symbol['st_size'])
                 for symbol in elf.get_section_by_name('.symtab').iter_symbols()
             }
+            # LTO gives file-local symbols a private suffix when it partitions
+            # the image. Only expose an alias when the original is unambiguous.
+            private = {}
+            for name, location in self.symbols.items():
+                if ".lto_priv." in name:
+                    private.setdefault(name.split(".lto_priv.")[0], []).append(location)
+            for name, matches in private.items():
+                if len(matches) == 1:
+                    self.symbols.setdefault(name, matches[0])
             for segment in elf.iter_segments():
                 if segment['p_type'] == 'PT_LOAD' and segment['p_filesz']:
                     self.cpu.mem_write(segment['p_vaddr'], segment.data())

@@ -810,10 +810,8 @@ static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
 
 /* Keep the current LCD contents stationary. No synthetic redraw, mode
  * change, filesystem access or additional framebuffer is needed. */
-static void cmd_capture(char *out,int argc,const char *argv[])
+static void stream_lcd(char *out)
 {
-  (void)argc;(void)argv;
-  if(!mutex || chMtxLock(&mutex)!=osOK)return;
   unsigned width=VIEW_WIDTH,height=VIEW_HEIGHT;
   int len=snprintf(out,config_MAX_OUTPUT_SIZE,"CAPTURE 1 %u %u RGB565LE %u\r\n",
                    width,height,width*height*2);
@@ -838,16 +836,62 @@ static void cmd_capture(char *out,int argc,const char *argv[])
 restore:
   screen_end(timing);
 done:
-  chMtxUnlock(&mutex);
+  return;
+}
+
+/* The renderer owns the LCD even inside modal editors. Hand a remote frame
+ * request to that task at its next input poll, using the CLI's existing buffer. */
+#include "capture_tiles.inc"
+static char *volatile panel_frame;
+static volatile unsigned panel_streaming;
+void panel_frame_poll(void)
+{
+  if(!panel_frame)return;
+  uint32_t irq=__get_PRIMASK(); __disable_irq();
+  char *out=panel_frame;
+  if(out){panel_streaming=1;panel_frame=NULL;}
+  __set_PRIMASK(irq);
+  if(!out)return;
+  if(tile_request)stream_tiles(out);else stream_lcd(out);
+  panel_streaming=0;
+}
+static void cmd_capture(char *out,int argc,const char *argv[])
+{
+  if(!argc){
+    if(!mutex || chMtxLock(&mutex)!=osOK)return;
+    stream_lcd(out);
+    chMtxUnlock(&mutex);
+  }else if(argc==1 && !strcmp(argv[0],"codecs")){
+    console_printf("tiles 1\r\n");
+  }else if(argc==1 && !strcmp(argv[0],"panel")){
+    console_printf("panel 1\r\n");
+  }else if((argc==1 && !strcmp(argv[0],"frame")) ||
+           (argc==2 && !strcmp(argv[0],"tiles"))){
+    tile_request=argc==2;
+    if(tile_request)tile_base=atoi(argv[1]);
+    uint32_t start=HAL_GetTick();
+    panel_frame=out;
+    while(panel_frame || panel_streaming){
+      chThdSleepMilliseconds(1);
+      taskENTER_CRITICAL();
+      int expired=panel_frame && HAL_GetTick()-start>8000;
+      if(expired)panel_frame=NULL;
+      taskEXIT_CRITICAL();
+      if(expired){console_printf("Busy\r\n");break;}
+    }
+  }else if(argc==2){
+    /* Negative x selects a physical key: up, down, press, hold. */
+    int ok=panel_input(atoi(argv[0]),atoi(argv[1]));
+    console_printf(ok?"OK\r\n":"Busy\r\n");
+  }else console_printf("Busy\r\n");
 }
 static const CLI_Command_Definition_t x_cmd_capture={
-  "capture","capture: native RGB565LE screen\r\n",cmd_capture,0
+  "capture","capture: native RGB565LE screen\r\n",cmd_capture,-1
 };
 
 /* Desktop acquisition bypasses the display buffers and calibration. */
 static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int snapshot)
 {
-  usb_scan.count=0;
   if (argc == 0) {
     chprintf(chp, "hostscan 1\r\n");
     return;
@@ -856,6 +900,16 @@ static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int s
     chprintf(chp, "point 1\r\n");
     return;
   }
+  int s11 = !snapshot && argc && !strcmp(argv[0], "s11");
+  if (s11) {
+    if (argc == 1) {
+      chprintf(chp, "s11 1\r\n");
+      return;
+    }
+    argc--;
+    argv++;
+  }
+  usb_scan.count=0;
   unsigned lo = argc == 3 || argc == 1 ? atoi(argv[0]) : 0;
   unsigned hi = argc == 3 ? atoi(argv[1]) : lo;
   unsigned n = argc == 3 ? atoi(argv[2]) : 1;
@@ -877,7 +931,13 @@ static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int s
     unsigned hz = scan_hz(lo,hi,n,i);
     float samples[4];
     uint32_t bits[4];
-    acquire_point(hz, REFLECTION_BLOCKS, TRANSMISSION_BLOCKS, samples, samples+2, NULL);
+    acquire_point(hz, REFLECTION_BLOCKS, s11 ? 0 : TRANSMISSION_BLOCKS,
+                  samples, s11 ? NULL : samples+2, NULL);
+    if (s11) {
+      memcpy(bits, samples, 2*sizeof *bits);
+      chprintf(chp, "%u %08x %08x\r\n", hz, (unsigned)bits[0], (unsigned)bits[1]);
+      continue;
+    }
     if (snapshot) {
       memcpy(usb_scan.sample[i],samples,sizeof samples);
       continue;
@@ -907,7 +967,7 @@ static void cmd_hostscan(BaseSequentialStream *chp, int argc, char *argv[])
   usb_acquire(chp,argc,argv,0);
 }
 static const CLI_Command_Definition_t x_cmd_hostscan = {
-  "hostscan", "hostscan [Hz | start stop count]\r\n", (shellcmd_t)cmd_hostscan, -1
+  "hostscan", "hostscan [s11] [Hz | start stop count]\r\n", (shellcmd_t)cmd_hostscan, -1
 };
 
 static void cmd_settletest(BaseSequentialStream *chp, int argc, char *argv[])

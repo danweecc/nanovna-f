@@ -18,6 +18,8 @@ typedef union {
   __fp16 dense[ANTENNA_POINTS][2];
 } plot_workspace_t;
 extern plot_workspace_t plot_workspace;
+void panel_frame_poll(void);
+int panel_input(int x,int y);
 
 enum { AUTO_DIPS, AUTO_PEAKS, AUTO_BOTH };
 extern uint8_t antenna_auto_kind, antenna_auto_count, antenna_sinc, antenna_thin;

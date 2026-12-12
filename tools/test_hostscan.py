@@ -3,7 +3,7 @@ import struct
 import sys
 
 from test_storage import Firmware
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R3, UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 fw = Firmware(sys.argv[1])
 rows = []
@@ -24,6 +24,10 @@ def sample():
     tuned.append(fw.cpu.reg_read(UC_ARM_REG_R0))
     fw.cpu.mem_write(fw.cpu.reg_read(UC_ARM_REG_R3), struct.pack("<II", 0x3f800001, 0x80000000))
     through, = struct.unpack("<I", fw.read(fw.cpu.reg_read(UC_ARM_REG_SP), 4))
+    assert fw.cpu.reg_read(UC_ARM_REG_R1) == 4
+    assert fw.cpu.reg_read(UC_ARM_REG_R2) == (5 if through else 0)
+    if not through:
+        return 0
     fw.cpu.mem_write(through, struct.pack("<II", 0x3e9abcde, 0xbebfffff))
     return 0
 
@@ -68,6 +72,17 @@ def command(name, *args):
     fw.call("cmd_" + name, 0, len(args), base, instruction_limit=18000000)
     return "".join(rows).splitlines()
 
+
+tuned.clear()
+assert command("hostscan", "s11") == ["s11 1"] and not tuned
+assert command("hostscan", "s11", 50000) == ["50000 3f800001 80000000"]
+tuned.clear()
+grid = [50000 + 999950000*i//63 for i in range(64)]
+assert command("hostscan", "s11", 50000, 1000000000, 64) == [
+    f"{hz} 3f800001 80000000" for hz in grid]
+assert tuned == grid and fw.read_symbol("current_props") == fw.initial_props
+assert command("hostscan", "s11", 50000, 1000000000, 65) == ["Invalid grid or mode"]
+print("ARM S11-only probe, channel selection, point and batch passed")
 
 # Saver uses the same three read commands for every segment.
 fw.set_field("antenna_dense_count", 0, "<H", 501)

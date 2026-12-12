@@ -101,8 +101,10 @@ On HW3.1 we ran the tagged [NanoVNA-F driver](https://github.com/NanoVNA-Saver/n
 
 - Each `scan start stop count` acquires both channels. Read `frequencies`, `data 0` and `data 1` in order. The snapshot expires after 10 seconds or the S21 read. **Calibrate in Saver** because these samples are raw.
 - A single scan leaves the front-panel grid unchanged. After a multi-segment sweep Saver separately sends `sweep` and `resume`, which can change the instrument range, point count and run state.
-- Local SWR and Smith sweeps remain S11-only. The separate `hostscan` protocol is unchanged.
+- Local SWR and Smith sweeps remain S11-only. The separate `hostscan` and `hostscan point` probes and two-channel reads remain compatible.
 - Saver expects a different screenshot format. Use [capture_usb.py](tools/capture_usb.py) for a verified PNG.
+
+For raw reflection-only reads, first send `hostscan s11` and require the exact reply `s11 1`. Then use `hostscan s11 Hz` or `hostscan s11 start stop count` (2–64 points). Each row contains the frequency in Hz and two eight-digit hexadecimal float32 words for S11 real and imaginary components. These reads skip S21 and leave the front-panel grid and calibration unchanged. Older firmware can continue using the original two-channel commands.
 
 For offline analysis, [export an S1P file](MANUAL.md#save-and-retrieve-trace-data) from SWR or Smith and open it in a Touchstone reader. Transmission exports complex S21 as CSV.
 

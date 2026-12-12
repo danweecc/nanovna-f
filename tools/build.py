@@ -85,7 +85,7 @@ def main():
         drivers = (source.name.startswith("stm32f1xx_hal_") and
                    source.name not in ("stm32f1xx_hal_gpio.c", "stm32f1xx_hal_i2s.c", "stm32f1xx_hal_tim.c"))
         glue |= source.name in ("stm32f1xx_ll_usb.c", "main.c", "stm32f1xx_it.c",
-                               "plot.c", "nt35510.c", "board.c", "dsp.c")
+                               "plot.c", "nt35510.c", "board.c", "dsp.c", "ui.c", "antenna.c")
         vendor_flags = ["-flto"] if middleware or glue or drivers else []
         run([gcc, *flags, *language, *vendor_flags, "-Oz", "-ffunction-sections", "-fdata-sections",
              "-c", str(source), "-o", str(obj)])

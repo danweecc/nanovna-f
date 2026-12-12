@@ -154,6 +154,29 @@ static void button_edge(uint16_t pin)
   operation_requested |= OP_LEVER;
 }
 
+static volatile unsigned panel_touch;
+static int panel_x,panel_y;
+int panel_input(int x,int y)
+{
+  if(x<0){
+    if(x < -4 || y) return 0;
+    uint32_t irq=__get_PRIMASK(); __disable_irq();
+    unsigned next=(press_write+1)%16;
+    if(next==press_read){__set_PRIMASK(irq);return 0;}
+    press_queue[press_write].pin=x==-1?BIT_UP1:x==-2?BIT_DOWN1:BIT_PUSH;
+    if(x==-4)press_queue[press_write].pin|=0x8000;
+    press_queue[press_write].tick=HAL_GetTick();
+    press_write=next;operation_requested|=OP_LEVER;
+    __set_PRIMASK(irq);
+    return 1;
+  }
+  if((unsigned)x>=VIEW_WIDTH || (unsigned)y>=VIEW_HEIGHT)return 0;
+  uint32_t irq=__get_PRIMASK(); __disable_irq();
+  if(panel_touch==1 || panel_touch==2){__set_PRIMASK(irq);return 0;}
+  panel_x=x/2;panel_y=y/2;panel_touch=1;operation_requested|=OP_TOUCH;
+  __set_PRIMASK(irq);
+  return 1;
+}
 static int btn_check(void)
 {
   uint32_t irq = __get_PRIMASK();
@@ -166,7 +189,7 @@ static int btn_check(void)
   press_read = (press_read+1) % 16;
   if (press_read == press_write) operation_requested &= ~OP_LEVER;
   __set_PRIMASK(irq);
-  return current_press.pin == BIT_PUSH ? EVT_BUTTON_SINGLE_CLICK :
+  return (current_press.pin & BIT_PUSH) ? EVT_BUTTON_SINGLE_CLICK :
          current_press.pin == BIT_UP1 ? EVT_UP : EVT_DOWN;
 }
 
@@ -174,6 +197,7 @@ static int btn_wait_release(void)
 {
   uint16_t pin = current_press.pin;
   current_press.pin = 0;
+  if(pin & 0x8000)return EVT_BUTTON_DOWN_LONG;
   if (pin != BIT_PUSH) return 0;
   while ((READ_PORT & BIT_PUSH) && press_read == press_write) {
     if (HAL_GetTick()-current_press.tick >= BUTTON_DOWN_LONG_TICKS)
@@ -261,6 +285,10 @@ touch_status(void)
 
 int touch_check(void)
 {
+  panel_frame_poll();
+  if(panel_touch==1){panel_touch=2;return EVT_TOUCH_PRESSED;}
+  if(panel_touch==2){panel_touch=3;return EVT_TOUCH_RELEASED;}
+  panel_touch=0;
   // uint8_t buf[7];
   int stat = touch_status();    // 读取触摸状态
   if (stat) {                   // 触摸已按下
@@ -405,6 +433,7 @@ touch_draw_test(void)
 void
 touch_position(int *x, int *y)  // 真正的获取坐标
 {
+  if(panel_touch>=2){*x=panel_x;*y=panel_y;return;}
   int lx=31+(last_touch_x-config.touch_cal[0])*16/config.touch_cal[2];
   int ly=31+(last_touch_y-config.touch_cal[1])*16/config.touch_cal[3];
   lx=lx<0?0:lx>=LCD_WIDTH?LCD_WIDTH-1:lx;
@@ -2667,6 +2696,7 @@ ui_process_touch(void)
 void
 ui_process(void)
 {
+  panel_frame_poll();
   uint32_t irq_state = __get_PRIMASK();
   __disable_irq();
   uint8_t requested = operation_requested;
