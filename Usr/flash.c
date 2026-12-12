@@ -51,12 +51,22 @@ static int valid_config(const config_t *p)
     p->touch_cal[2] != 0 && p->touch_cal[3] != 0;
 }
 
+/* Old records use eight bytes per marker. Convert forwards in place. */
+void migrate_markers(marker_t *bank,unsigned count)
+{
+  for(unsigned i=0;i<count;i++){
+    old_marker_t old;
+    memcpy(&old,(uint8_t *)bank+i*sizeof old,sizeof old);
+    bank[i]=(marker_t){old.enabled,old.index,old.frequency};
+  }
+  memset(bank+count,0,(MARKER_COUNT-count)*sizeof *bank);
+}
 static int valid_properties(const properties_t *p)
 {
   if (!p) return 0;
-  const int legacy = p->magic == CONFIG_MAGIC;
-  const int slots = legacy ? 4 : MARKER_COUNT;
-  const size_t tail = offsetof(properties_t, _markers) + slots * sizeof(marker_t);
+  const int slots = p->magic==CONFIG_MAGIC ? 4 : p->magic==OLD_PROP_MAGIC ? 7 : MARKER_COUNT;
+  const int legacy=slots!=MARKER_COUNT;
+  const size_t tail = offsetof(properties_t, _markers) + slots * (legacy?sizeof(old_marker_t):sizeof(marker_t));
   int selected;
   memcpy(&selected, (const uint8_t *)p + tail, sizeof selected);
   if ((!legacy && p->magic != PROP_MAGIC) || checksum(p, tail+8) != 0 ||
@@ -82,7 +92,11 @@ static int valid_properties(const properties_t *p)
         !isfinite(t->scale) || t->scale <= 0 || !isfinite(t->refpos)) return 0;
   }
   for (int i = 0; i < slots; ++i) {
-    if (p->_markers[i].enabled > 1 || p->_markers[i].index < 0 || p->_markers[i].index >= p->_sweep_points) return 0;
+    if(legacy){
+      old_marker_t old;
+      memcpy(&old,(const uint8_t *)p->_markers+i*sizeof old,sizeof old);
+      if((unsigned)old.enabled>1 || (unsigned)old.index>=p->_sweep_points)return 0;
+    }else if ((unsigned)p->_markers[i].enabled>1 || (unsigned)p->_markers[i].index>=p->_sweep_points)return 0;
   }
   return 1;
 }
@@ -255,17 +269,19 @@ int caldata_save(int id)
 int caldata_recall(int id)
 {
   const properties_t *src = slot(id);
-  if(src && (uint32_t)src->magic==ANTENNA_SLOT_MAGIC){
+  if(src && ((uint32_t)src->magic==ANTENNA_SLOT_MAGIC || (uint32_t)src->magic==OLD_ANTENNA_SLOT_MAGIC)){
     if(!antenna_decode_slot(src))return -1;
     lastsaveid=id;return 0;
   }
   if (!valid_properties(src)) return -1;
   cal_forget_age();
   antenna_leave_dense();
-  if (src->magic == CONFIG_MAGIC) {
-    size_t tail = offsetof(properties_t, _markers) + 4*sizeof(marker_t);
+  if (src->magic != PROP_MAGIC) {
+    unsigned count=src->magic==CONFIG_MAGIC?4:7;
+    size_t tail = offsetof(properties_t, _markers) + count*sizeof(old_marker_t);
     memset(&current_props, 0, sizeof current_props);
     memcpy(&current_props, src, tail);
+    migrate_markers(markers,count);
     memcpy(&active_marker, (const uint8_t *)src + tail, sizeof active_marker);
     current_props.magic = PROP_MAGIC;
   } else {

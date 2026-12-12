@@ -102,11 +102,11 @@ void console_printf(const char *format, ...)
 }
 
 /* Dimensions the buffer into which input characters are placed. */
-#define cmdMAX_INPUT_SIZE           48
+#define cmdMAX_INPUT_SIZE           128
 
 /* Dimentions a buffer to be used by the UART driver, if the UART driver uses a
 buffer at all. */
-#define cmdQUEUE_LENGTH             64
+#define cmdQUEUE_LENGTH             128
 
 /* DEL acts as a backspace. */
 #define cmdASCII_DEL               (0x7F)

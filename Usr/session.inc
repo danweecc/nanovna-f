@@ -55,7 +55,7 @@ typedef struct {
 } session_t;
 _Static_assert(sizeof(session_t)<=8192-4,"internal session slot size");
 _Static_assert(sizeof(session_t)<=sizeof lcd_buffer,"session transfer size");
-#define SESSION_MAGIC 0x564e4104u
+#define SESSION_MAGIC 0x564e4105u
 
 static uint32_t session_pack(session_t *p)
 {
@@ -73,7 +73,7 @@ static uint32_t session_pack(session_t *p)
   p->excluded_slots=excluded_auto_slots;
   p->kind=antenna_auto_kind; p->count=antenna_auto_count;
   p->sinc=antenna_sinc; p->thin=antenna_thin; p->scale=antenna_scale | (zero_modes<<1);
-  p->tags=antenna_tags_hidden | (smith_portrait<<1) | (highlight_ham<<2) | (highlight_mars<<3); p->smith=smith_value_format | (instrument_mode<<4); p->delta=marker_delta;
+  p->tags=antenna_tags_hidden | (smith_portrait<<1) | (highlight_ham<<2); p->smith=smith_value_format | (instrument_mode<<4); p->delta=marker_delta;
   p->track=marker_tracking; p->minimum=search_minimum; p->interpolate=cal_auto_interpolate;
   marker_t *bank;
   if(p->dense){
@@ -96,16 +96,28 @@ static uint32_t session_pack(session_t *p)
 }
 static int session_read(int copy,session_t *p)
 {
-  /* v1 ended before marker sets and v2 before fixture presets, v3 before timing. */
-  static const uint16_t ends[]={offsetof(session_t,checksum),offsetof(session_t,step_ms),offsetof(session_t,fixtures),offsetof(session_t,sets)};
+  /* v5 adds a frequency to each saved marker set. The grid size is unchanged. */
+  static const uint16_t ends[]={offsetof(session_t,checksum),offsetof(session_t,checksum)-12,offsetof(session_t,step_ms)-12,offsetof(session_t,fixtures)-12,offsetof(session_t,sets)};
   for(unsigned i=0;;i++){
-    if(i==4)return 0;
+    if(i==5)return 0;
     unsigned end=ends[i];
     if(!reference_file(2,copy,p,end+4,0) || p->magic!=SESSION_MAGIC-i)continue;
     uint32_t sum;
     memcpy(&sum,(uint8_t *)p+end,4);
     if(sum!=reference_checksum(p,end))return 0;
-    if(i)memset((uint8_t *)p+end,0,sizeof *p-end);
+    if(i){
+      memset((uint8_t *)p+end,0,sizeof *p-end);
+      if(!p->dense)migrate_markers(p->grid.normal._markers,7);
+      /* Each old set held seven frequencies followed by four option bytes. */
+      uint8_t *old=(uint8_t *)p->sets;
+      const unsigned stride=sizeof(marker_set_t)-4;
+      memmove(&p->fixtures,old+3*stride,sizeof p->fixtures+sizeof p->step_ms+sizeof p->meter);
+      for(int j=2;j>=0;j--){
+        memmove(&p->sets[j].kind,old+j*stride+7*4,4);
+        memmove(p->sets[j].hz,old+j*stride,7*4);
+        p->sets[j].hz[7]=0;
+      }
+    }
     break;
   }
   return
@@ -139,13 +151,15 @@ static int session_apply(const session_t *p)
   /* Ignore the old output-enable byte, including in pre-14.34 records. */
   sweep_enabled=instrument_mode<MODE_CW;
   antenna_auto_kind=p->kind; antenna_auto_count=p->count;
-  antenna_sinc=p->sinc; antenna_thin=p->thin; antenna_scale=p->scale&1; zero_modes=(p->scale>>1)&1; antenna_tags_hidden=p->tags&1; smith_portrait=(p->tags>>1)&1; highlight_ham=(p->tags>>2)&1; highlight_mars=(p->tags>>3)&1;
+  antenna_sinc=p->sinc; antenna_thin=p->thin; antenna_scale=p->scale&1; zero_modes=(p->scale>>1)&1; antenna_tags_hidden=p->tags&1; smith_portrait=(p->tags>>1)&1;
+  /* Older sessions stored the two highlight switches in bits 2 and 3. */
+  highlight_ham=(p->tags & 0x0c)!=0;
   smith_value_format=p->smith&15; marker_delta=p->delta; marker_tracking=p->track;
   search_minimum=p->minimum; cal_auto_interpolate=p->interpolate;
   auto_mask=0;excluded_auto_slots=p->excluded_slots;
   return 1;
 }
-void session_restore(void)
+__attribute__((noipa)) void session_restore(void)
 {
   session_t *p=(void *)lcd_buffer;
   session_restoring=1;
@@ -178,6 +192,61 @@ void session_poll(int immediate)
      p->checksum!=sum){session_io_error=1; return;}
   session_generation=next; saved_signature=sig; session_io_error=0;
 #endif
+}
+/* Each stored manual pin has a frequency in Hz. Zero reserves that slot for
+ * automatic placement, subject to the exclusion mask. */
+static int preset_number(const char *s,unsigned limit,unsigned *out)
+{
+  unsigned n=0;
+  if(!*s)return 0;
+  do{
+    unsigned digit=(unsigned char)*s-'0';
+    if(digit>9 || n>limit/10 || n*10+digit>limit)return 0;
+    n=n*10+digit;
+  }while(*++s);
+  *out=n;
+  return 1;
+}
+void marker_set_usb(int argc,const char *argv[])
+{
+  unsigned slot;
+  if(!argc || !preset_number(argv[0],3,&slot) || !slot)goto invalid;
+  marker_set_t *s=&marker_sets[slot-1];
+  if(argc==1){
+    if(!s->valid){console_printf("EMPTY\r\n");return;}
+    console_printf("MSET1 %u",s->kind|(s->count<<2)|(s->excluded<<6));
+    for(unsigned i=0;i<MARKER_COUNT;i++)console_printf(" %u",(unsigned)s->hz[i]);
+    console_printf("\r\n");
+    return;
+  }
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+  unsigned flags;
+  marker_set_t next={0};
+  if(argc!=MARKER_COUNT+3 || strcmp(argv[argc-1],"!") ||
+     !preset_number(argv[1],16383,&flags))goto invalid;
+  next.kind=flags&3;
+  next.count=(flags>>2)&15;
+  next.excluded=flags>>6;
+  next.valid=1;
+  if(next.kind>AUTO_BOTH || next.count>MARKER_COUNT)goto invalid;
+  for(unsigned i=0;i<MARKER_COUNT;i++){
+    unsigned hz;
+    if(!preset_number(argv[i+2],STOP_MAX,&hz) || (hz && hz<START_MIN))goto invalid;
+    next.hz[i]=hz;
+  }
+  if(session_ready){
+    marker_set_t old=*s;
+    *s=next;
+    session_poll(1);
+    if(!session_io_error){
+      if(!old.valid)refresh_marker_set_button(slot-1);
+      console_printf("OK\r\n");return;
+    }
+    *s=old;
+  }
+#endif
+invalid:
+  console_printf("ERR\r\n");
 }
 int session_clear(void)
 {

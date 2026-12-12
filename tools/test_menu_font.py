@@ -27,7 +27,7 @@ def render(elf, light, markers=False, sampling=False, reference=False, calibrati
         fw.call('antenna_complete',2000)
         bank=fw.call('antenna_marker_bank')
         for i,idx in enumerate((70,80),start=5):
-            fw.cpu.mem_write(bank+8*i,struct.pack('<BxHI',1,idx,fw.call('antenna_frequency',idx)))
+            fw.cpu.mem_write(bank+7*i,struct.pack('<BHI',1,idx,fw.call('antenna_frequency',idx)))
     fw.set_field('ui_mode',0,'B',1)
     fw.set_field('menu_stack',0,'<I',fw.address('antenna_ref_actions' if reference else 'antenna_marker_items' if markers else 'antenna_density_items' if sampling else 'antenna_sweep_items'))
     if calibration is not None:

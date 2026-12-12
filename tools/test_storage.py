@@ -238,9 +238,13 @@ def test_writable(fw):
     assert fw.read(FLASH, SETTINGS - FLASH) == fw.initial_flash
 
 
+def stub_spi(fw):
+    for name in fw.symbols:
+        if name.split('.')[0] in ('HAL_SPI_DeInit','HAL_SPI_Init','MX_SPI1_Init','MX_SPI1_Init_SF'):
+            fw.hooks[fw.address(name)&~1]=lambda:0
+
 def test_reference_fallback(fw,readonly):
-    for name in ('HAL_SPI_DeInit','HAL_SPI_Init','MX_SPI1_Init','MX_SPI1_Init_SF'):
-        if name in fw.symbols:fw.hooks[fw.address(name)&~1]=lambda:0
+    stub_spi(fw)
     fw.hooks[fw.address(next(k for k in fw.symbols if k.split('.')[0]=='f_mount'))&~1]=lambda:13
     addr=fw.address('lcd_buffer')
     size=2032
@@ -264,8 +268,7 @@ def test_marker_restart(elf,count):
     def boot(image=None):
         f=Firmware(elf)
         if image:f.cpu.mem_write(SETTINGS-12*PAGE_SIZE,image)
-        for symbol in ('HAL_SPI_Init','HAL_SPI_DeInit','MX_SPI1_Init','MX_SPI1_Init_SF'):
-            if symbol in f.symbols:f.hooks[f.address(symbol)&~1]=lambda:0
+        stub_spi(f)
         f.hooks[f.address(next(k for k in f.symbols if k.split('.')[0]=='f_mount'))&~1]=lambda:13
         f.call('session_restore')
         return f
@@ -278,15 +281,15 @@ def test_marker_restart(elf,count):
     f.set_field('antenna_tags_hidden',0,'B',1)
     # Model a detected dip in M2; that position must be recomputed on boot.
     bank=f.call('antenna_marker_bank')
-    f.cpu.mem_write(bank+8,struct.pack('<BxHI',1,5,1_500_000))
+    f.cpu.mem_write(bank+7,struct.pack('<BHI',1,5,1_500_000))
     f.set_field('auto_mask',0,'B',2)
     f.call('session_poll',1)
     assert int.from_bytes(f.read_symbol('session_generation'),'little')==1
     f=boot(f.read(SETTINGS-12*PAGE_SIZE,12*PAGE_SIZE))
     assert f.call('antenna_points')==count
     bank=f.call('antenna_marker_bank')
-    assert f.read(bank+8,1)==bytes(1)
-    enabled,index,stored=struct.unpack('<BxHI',f.read(bank+48,8))
+    assert f.read(bank+7,1)==bytes(1)
+    enabled,index,stored=struct.unpack('<BHI',f.read(bank+42,7))
     assert enabled and stored==hz and abs(f.call('antenna_frequency',index)-hz)<=29_000_000/(count-1)/2
     for key,expected in [('antenna_auto_kind',2),('antenna_auto_count',3),('antenna_tags_hidden',1)]:
         assert f.read_symbol(key)==bytes([expected])

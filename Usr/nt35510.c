@@ -201,7 +201,7 @@ static uint16_t light_pixel(uint16_t c)
 }
 static unsigned menu_glyph(unsigned char c)
 {
-  return c==S_OHM[0]?95:c>=32 && c<=126 ? c-32 : '?'-32;
+  return c==S_INFINITY[0]?96:c==S_OHM[0]?95:c>=32 && c<=126 ? c-32 : '?'-32;
 }
 
 static int scaled(int v,int size){return (v*size+16)/32;}
@@ -372,7 +372,11 @@ void nt35510_init(void)
     while(p<lcd_hw31_stock_init+sizeof lcd_hw31_stock_init){
       unsigned n=p[0], reg=(p[1]<<8)|p[2];
       p+=3;
-      while(n--){WriteComm(reg++);WriteData(*p++);}
+      unsigned banks=n&0x80 ? 6 : 1;
+      n&=0x7f;
+      for(unsigned bank=0;bank<banks;bank++)
+        for(unsigned i=0;i<n;i++){WriteComm(reg+256*bank+i);WriteData(p[i]);}
+      p+=n;
     }
     WriteComm(0x1100);
     HAL_Delay(120);

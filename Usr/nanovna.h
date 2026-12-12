@@ -29,12 +29,12 @@ extern const MWCFONT font_12x24;
 extern int8_t welcom_8bit[];
 
 #ifdef NANOVNA_DEVELOPMENT_BUILD
-#define APP_VERSION  "0.2.0-base14.39"
+#define APP_VERSION  "0.2.0-base14.42"
 #else
 #define APP_VERSION  "v0.0.4"
 #endif
 
-#define MARKER_COUNT 7
+#define MARKER_COUNT 8
 #define SWEEP_POINTS 101
 #define ANTENNA_POINTS 501
 
@@ -220,6 +220,7 @@ extern const uint32_t numfont20x24[][24];
 #define S_MICRO           "\035"  // 0x1D μ
 #define S_OHM             "\036"  // 0x1E Ω
 #define S_DEGREE          "\037"  // 0x1F
+#define S_INFINITY        "\031"  // 0x19 infinity
 #define S_LARROW          "\032"  // 0x1A
 #define S_RARROW          "\033"  // 0x1B
 
@@ -291,11 +292,14 @@ float get_electrical_delay(void);
 
 // marker
 
-typedef struct {
+typedef struct __attribute__((packed)) {
   int8_t enabled;
   int16_t index;
   uint32_t frequency;
 } marker_t;
+_Static_assert(sizeof(marker_t)*MARKER_COUNT==56, "marker bank must fit calibration slots");
+typedef struct { int8_t enabled; int16_t index; uint32_t frequency; } old_marker_t;
+void migrate_markers(marker_t *bank, unsigned count);
 
 //extern marker_t markers[4];
 //extern int active_marker;
@@ -401,7 +405,8 @@ typedef struct {
   int32_t checksum;
 } properties_t;
 
-#define PROP_MAGIC 0x4e460202
+#define OLD_PROP_MAGIC 0x4e460202
+#define PROP_MAGIC 0x4e460203
 #define CONFIG_MAGIC 0x4e460201 /* 'CONF' */
 
 extern int16_t lastsaveid;

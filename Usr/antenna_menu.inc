@@ -264,13 +264,13 @@ static const menuitem_t marker_edit_items[]={
  AC("FREQUENCY",edit_pin),AC("AUTO",edit_pin),AB,AE};
 static const menuitem_t antenna_manual_items[]={
  AC("M1",select_manual),AC("M2",select_manual),AC("M3",select_manual),AC("M4",select_manual),
- AC("M5",select_manual),AC("M6",select_manual),AC("M7",select_manual),AB,AE};
+ AC("M5",select_manual),AC("M6",select_manual),AC("M7",select_manual),AC("M8",select_manual),AB,AE};
 static const menuitem_t antenna_remove_items[]={
  AC("M1",remove_slot),AC("M2",remove_slot),AC("M3",remove_slot),AC("M4",remove_slot),
- AC("M5",remove_slot),AC("M6",remove_slot),AC("M7",remove_slot),AB,AE};
+ AC("M5",remove_slot),AC("M6",remove_slot),AC("M7",remove_slot),AC("M8",remove_slot),AB,AE};
 static const menuitem_t antenna_count_items[]={
  AC("OFF",auto_count),AC("1",auto_count),AC("2",auto_count),AC("3",auto_count),
- AC("4",auto_count),AC("5",auto_count),AC("6",auto_count),AC("7",auto_count),AB,AE};
+ AC("4",auto_count),AC("5",auto_count),AC("6",auto_count),AC("7",auto_count),AC("8",auto_count),AB,AE};
 static const menuitem_t antenna_kind_items[]={
  AC("DIPS",auto_kind),AC("PEAKS",auto_kind),AC("BOTH",auto_kind),AB,AE};
 static const menuitem_t antenna_find_items[]={
@@ -285,6 +285,12 @@ static void use_marker_set(int item)
 static const menuitem_t marker_sets_items[]={
  AC("LOAD 1",use_marker_set),AC("LOAD 2",use_marker_set),AC("LOAD 3",use_marker_set),
  AC("SAVE 1",use_marker_set),AC("SAVE 2",use_marker_set),AC("SAVE 3",use_marker_set),AB,AE};
+/* mset runs under the same mutex as the front panel. */
+void refresh_marker_set_button(int slot)
+{
+  if(ui_mode==UI_MENU && menu_stack[menu_current_level]==marker_sets_items)
+    draw_menu_button(marker_sets_items,slot);
+}
 static const menuitem_t antenna_marker_items[]={
  AS("MANUAL",antenna_manual_items),AS("AUTO TYPE",antenna_kind_items),AS("AUTO COUNT",antenna_count_items),
  AS("FIND",antenna_find_items),
@@ -305,14 +311,8 @@ static void toggle_ham(int item)
   highlight_ham=!highlight_ham;
   refresh_setting();
 }
-static void toggle_mars(int item)
-{
-  (void)item;
-  highlight_mars=!highlight_mars;
-  refresh_setting();
-}
 static const menuitem_t antenna_style_items[]={
- AS("LINE TYPE",antenna_line_items),AS("SWR SCALE",antenna_scale_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AC("MARS BANDS",toggle_mars),AB,AE};
+ AS("LINE TYPE",antenna_line_items),AS("SWR SCALE",antenna_scale_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AB,AE};
 static const menuitem_t antenna_top[]={
  AS("MODE",menu_display),AC("SWEEP",open_sweep),AS("REFERENCE",antenna_ref_items),
  AS("STYLE",antenna_style_items),
@@ -331,7 +331,7 @@ static void baseline_action(int item)
 static const menuitem_t baseline_items[]={
  AC("SAVE TRACE",baseline_action),AC("ZERO",baseline_action),AB,AE};
 static const menuitem_t vna_view_items[]={AC("LOG MAG",set_vna_view),AC("PHASE",set_vna_view),AB,AE};
-static const menuitem_t chart_style_items[]={AS("LINE TYPE",antenna_line_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AC("MARS BANDS",toggle_mars),AB,AE};
+static const menuitem_t chart_style_items[]={AS("LINE TYPE",antenna_line_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AB,AE};
 static void set_smith_orientation(int item)
 {
   smith_portrait=item;
@@ -473,7 +473,7 @@ static void draw_marker_rows(int force)
                   (menu==antenna_remove_items && last[m].enabled!=enabled)))draw_menu_button(menu,m);
     last[m].type=type;last[m].hz=hz;last[m].enabled=enabled;last[m].selected=selected;
     strcpy(last[m].swr,swr);
-    int y=60+48*m;
+    int y=60+42*m;
     uint16_t color=antenna_marker_colors[m];
     nt35510_fill(12,y,PLOT_RIGHT_OPEN-24,32,0x10c4);
     if(selected)nt35510_fill(18,y+2,4,20,color);

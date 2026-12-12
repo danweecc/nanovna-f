@@ -30,20 +30,32 @@ f = boot()
 f.set_field('config', 31, 'B', 2)
 f.set_field('smith_portrait',0,'B',1)
 f.set_field('highlight_ham',0,'B',1)
-f.set_field('highlight_mars',0,'B',1)
 f.set_field('generator_step_ms',0,'I',37)
 f.call('antenna_set_grid', 1000000, 30000000, 501)
 f.set_field('antenna_auto_count', 0, 'B', 7)
 f.set_field('sweep_enabled', 0, 'B', 0)
 f.call('session_poll', 1)
 assert len(files) == 1
+# Restore all four combinations of the legacy highlight switches.
+saved = files[1]
+tags = 8 + len(f.read_symbol('config')) + 12 + 2 + 2 + 7
+assert saved[tags] & 12 == 4
+for flags in (0, 4, 8, 12):
+    record = bytearray(saved)
+    record[tags] = (record[tags] & ~12) | flags
+    checksum = 2166136261
+    for byte in record[:-4]:
+        checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
+    struct.pack_into('<I', record, len(record)-4, checksum)
+    files[1] = bytes(record)
+    assert boot().read_symbol('highlight_ham') == bytes([bool(flags)])
+files[1] = saved
 f = boot()
 assert f.call('antenna_points') == 501 and f.call('antenna_frequency', 500) == 30000000
 assert f.read_symbol('antenna_auto_count') == bytes([7]) and f.read_symbol('sweep_enabled') == bytes([1])
 assert f.read_symbol('config')[31] == 2
 assert f.read_symbol('smith_portrait')==bytes([1])
 assert f.read_symbol('highlight_ham')==bytes([1])
-assert f.read_symbol('highlight_mars')==bytes([1])
 assert f.read_symbol('generator_step_ms')==struct.pack('<I',37)
 f.call('session_poll', 1)
 assert len(files) == 1
@@ -271,13 +283,25 @@ for points,stop in [(101,7_300_000),(501,30_000_000)]:
         f.call('marker_set_action',slot)
         assert f.call('antenna_points')==points and f.call('antenna_frequency',points-1)==stop
         bank=f.call('antenna_marker_bank')
-        assert struct.unpack('<BxHI',f.read(bank+8,8))[2]==7_111_111+slot
-        assert not f.read(bank+24,1)[0]
-        assert bool(f.read(bank+40,1)[0])==(stop>=21_000_000)
+        assert struct.unpack('<BHI',f.read(bank+7,7))[2]==7_111_111+slot
+        assert not f.read(bank+21,1)[0]
+        assert bool(f.read(bank+35,1)[0])==(stop>=21_000_000)
         assert f.read_symbol('antenna_auto_kind')[0]==slot
         assert f.read_symbol('antenna_auto_count')[0]==slot+1
 # All older formats retain their grid. v2 adds markers and v3 adds fixtures.
-current=files[1]
+current=bytearray(files[1])
+# Reconstruct the older dense calibration and three 32-byte marker sets.
+grid=current.index(struct.pack('<I',0x414e5402))
+end=grid+6144
+start=end-64
+records=list(struct.iter_unpack('<BHI',current[start:end-8]))
+current[start:end-8]=b''.join(struct.pack('<BxHI',*row) for row in records[:7])
+struct.pack_into('<I',current,grid,0x414e5401)
+checksum=2166136261
+for byte in current[grid:end-4]: checksum=((checksum^byte)*16777619)&0xffffffff
+struct.pack_into('<I',current,end-4,checksum)
+for i in (2,1,0):
+    del current[end+36*i+28:end+36*i+32]
 for version,removed in [(3,8),(2,84),(1,84+96)]:
     old=bytearray(current[:-(removed+4)])
     if version==3:

@@ -64,10 +64,10 @@ def check_markers(fw):
     fw.hooks[fw.address('draw_menu') & ~1] = lambda: 0
     fw.call('menu_marker_search_cb', 4)  # Enable tracking.
     fw.call('marker_update_after_sweep')
-    # Four 8-byte marker records precede the active marker and checksum.
+    # Eight 7-byte marker records precede the active marker and checksum.
     props = fw.read_symbol('current_props')
     first_marker = len(props) - 64
-    assert struct.unpack_from('<h', props, first_marker + 2)[0] == 6
+    assert struct.unpack_from('<h', props, first_marker + 1)[0] == 6
     # Save, reset, and recall a record containing a newly supported trace type.
     assert fw.call('caldata_save', 0) == 0
     fw.reset_ram()

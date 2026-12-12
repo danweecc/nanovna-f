@@ -77,25 +77,25 @@ def measure(elf, portrait=False):
         samples=[(.5,-.5)]*100+[(1.,0.)]
         fw.cpu.mem_write(fw.address('measured'),b''.join(struct.pack('<ff',*z) for z in samples))
         fw.call('antenna_complete',700)
-        for m,index in enumerate((0,10,20,30,40,50,100)):
-            fw.cpu.mem_write(bank+8*m,struct.pack('<BxHI',1,index,fw.call('antenna_frequency',index)))
+        for m,index in enumerate((0,10,20,30,40,50,60,100)):
+            fw.cpu.mem_write(bank+7*m,struct.pack('<BHI',1,index,fw.call('antenna_frequency',index)))
         fw.call('antenna_draw',instruction_limit=100_000_000)
         def read_rows():
             return [(y,color,text.split(bytes(1))[0].decode()) for _,y,color,large,text in
-                    fw.chart_labels() if large and 596<=y<764 and text[0]]
+                    fw.chart_labels() if large and 576<=y<768 and text[0]]
         rows=read_rows()
-        colors=struct.unpack('<7H',fw.read_symbol('antenna_marker_colors'))
-        assert len(rows)==7
+        colors=struct.unpack('<8H',fw.read_symbol('antenna_marker_colors'))
+        assert len(rows)==8
         for m,(y,color,line) in enumerate(rows):
-            assert y==596+24*m and color==colors[m] and len(line)*12+6<=480
-            assert line[1:3]==f'M{m+1}' and line.rstrip().endswith('Open' if m==6 else '50.0 -j100.0')
+            assert y==576+24*m and color==colors[m] and len(line)*12+6<=480
+            assert line[1:3]==f'M{m+1}' and line.rstrip().endswith('Open' if m==7 else '50.0 -j100.0')
         assert '1 000.000 000' in rows[-1][2]
-        fw.cpu.mem_write(bank+16,bytes(1))
+        fw.cpu.mem_write(bank+14,bytes(1))
         fw.call('antenna_draw',instruction_limit=100_000_000)
         rows=read_rows()
-        assert [row[2][1:3] for row in rows]==['M1','M2','M4','M5','M6','M7']
-        assert fw.call('marker_footer_hit',100,596+2*24+12)
-        assert not fw.call('marker_footer_hit',100,596+6*24+12)
+        assert [row[2][1:3] for row in rows]==['M1','M2','M4','M5','M6','M7','M8']
+        assert fw.call('marker_footer_hit',100,576+2*24+12)
+        assert not fw.call('marker_footer_hit',100,576+7*24+12)
     return total
 
 

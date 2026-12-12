@@ -737,7 +737,7 @@ config_t config = {  // 默认配置
 
 /* Startup clears the large frequency and calibration arrays in .bss. */
 properties_t current_props;
-void init_measurement_defaults(void)
+__attribute__((noipa)) void init_measurement_defaults(void)
 {
   static const trace_t defaults[]={
     {1,TRC_SWR,0,0,1,0},{0,TRC_LOGMAG,1,0,1,7},
@@ -2474,6 +2474,16 @@ static void cmd_marker(BaseSequentialStream *chp, int argc, char *argv[])
 usage:
   chprintf(chp, "usage: marker [n] [off|{index}]\r\n");
 }
+static void cmd_mset(char *out,int argc,const char *argv[])
+{
+  (void)out;
+  chMtxLock(&mutex);
+  marker_set_usb(argc,argv);
+  chMtxUnlock(&mutex);
+}
+static const CLI_Command_Definition_t x_cmd_mset = {
+  "mset","mset: marker preset transfer v1\r\n",cmd_mset,-1
+};
 static const CLI_Command_Definition_t x_cmd_marker = {
 "marker", "usage: marker [n] [off|{index}]\r\n", (shellcmd_t)cmd_marker, -1};
 
@@ -2915,6 +2925,7 @@ void cmd_register( void )
     &x_cmd_recall,
     &x_cmd_trace,
     &x_cmd_marker,
+    &x_cmd_mset,
     &x_cmd_edelay,
 
     &x_cmd_pwm,

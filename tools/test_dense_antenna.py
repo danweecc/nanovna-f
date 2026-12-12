@@ -207,7 +207,7 @@ def check(elf, writable):
         fw.call('antenna_restore_refs')
         assert refdata==fw.read_symbol('refs')
         assert fw.call('caldata_save',3)==0
-        assert fw.read(FIRST_SLOT+3*SLOT_SIZE,SLOT_SIZE)[:4]==struct.pack('<I',0x414e5401)
+        assert fw.read(FIRST_SLOT+3*SLOT_SIZE,SLOT_SIZE)[:4]==struct.pack('<I',0x414e5402)
         assert fw.call('antenna_set_grid',lo,hi,101)
         assert fw.call('caldata_recall',3)==0
         fw.call('update_frequencies')

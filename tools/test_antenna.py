@@ -39,7 +39,7 @@ def check_marker_regrid(elf):
         bank=fw.call('antenna_marker_bank')
         if not step:
             assert fw.call('antenna_fix_marker',6,8_000_000)
-        entries=lambda: list(struct.iter_unpack('<BxHI',fw.read(bank,56)))
+        entries=lambda: list(struct.iter_unpack('<BHI',fw.read(bank,56)))
         assert [i for i,(on,_,_) in enumerate(entries()) if on]==[6],entries()
         assert entries()[6][2]==8_000_000
         assert fw.read_symbol('antenna_auto_count')==bytes([2])
@@ -68,7 +68,7 @@ def check_dips(elf):
         fw.set_field('current_props', len(fw.read_symbol('current_props'))-64, '<B', 0)
         fw.call('antenna_complete', 1000)
         p = fw.read_symbol('current_props')
-        slots = [struct.unpack_from('<BxH', p, len(p)-64+8*i) for i in range(7)]
+        slots = [struct.unpack_from('<BH', p, len(p)-64+7*i) for i in range(8)]
         return sorted(index for enabled,index in slots if enabled)
 
     def marker_type(slot):
@@ -108,18 +108,18 @@ def check_dips(elf):
     assert detect([1.6]*8+[1.3,1.1,1.3]+[4]*9+[3,2,3]+[4]*8,1)==[21]
     # Minor reversals on both shoulders previously hid the deepest minimum.
     assert detect([4, 2, 1.11, 1.115, 1.10, 1.115, 1.11, 3, 2, 3]) == [4, 8]
-    auto_slot=next(m for m in range(7) if marker_type(m)=='Auto dip')
-    point=fw.call('antenna_marker_bank')+auto_slot*8
-    original=fw.read(point,8)
+    auto_slot=next(m for m in range(8) if marker_type(m)=='Auto dip')
+    point=fw.call('antenna_marker_bank')+auto_slot*7
+    original=fw.read(point,7)
     # The PIN action is enabled, but editing a frequency directly is still locked.
     assert not fw.call('menu_disabled',fw.address('antenna_manual_items'),auto_slot)
     assert not fw.call('antenna_fix_marker',auto_slot,1_200_000)
-    assert fw.read(point,8)==original and marker_type(auto_slot)=='Auto dip'
+    assert fw.read(point,7)==original and marker_type(auto_slot)=='Auto dip'
     fw.call('select_manual',auto_slot)
     assert fw.read_symbol('antenna_auto_count')[0]==1 and not fw.call('antenna_marker_is_auto',auto_slot)
     fw.call('antenna_unpin',auto_slot)
     assert fw.read_symbol('antenna_auto_count')[0]==2 and marker_type(auto_slot)=='Auto dip'
-    assert fw.read(point,8)==original
+    assert fw.read(point,7)==original
     fw.call('antenna_unpin',auto_slot)
     assert fw.read_symbol('antenna_auto_count')[0]==2
     fw.call('antenna_remove_marker',auto_slot)
@@ -137,16 +137,16 @@ def check_dips(elf):
     assert marker_type(6)=='Off'
     fw.set_field('antenna_auto_kind',0,'B',2)
     fw.call('antenna_auto')
-    assert {marker_type(m) for m in range(7)} >= {'Auto dip','Auto peak'}
+    assert {marker_type(m) for m in range(8)} >= {'Auto dip','Auto peak'}
     bank=fw.call('antenna_marker_bank')
     fw.set_field('current_props',len(fw.read_symbol('current_props'))-8,'<i',0)
-    fw.cpu.mem_write(bank,struct.pack('<BxHI',1,0,1_000_000))
+    fw.cpu.mem_write(bank,struct.pack('<BHI',1,0,1_000_000))
     assert not fw.call('antenna_find_marker',1,0)
     fw.call('antenna_manual',0)
     for direction,kind,index in [(1,0,1),(1,0,5),(-1,1,4),(-1,0,1)]:
         assert fw.call('antenna_find_marker',direction,kind)
         assert marker_type(0)==('Manual peak' if kind else 'Manual dip')
-        assert struct.unpack('<BxHI',fw.read(bank,8))==(1,index,fw.call('antenna_frequency',index))
+        assert struct.unpack('<BHI',fw.read(bank,7))==(1,index,fw.call('antenna_frequency',index))
     assert not fw.call('antenna_find_marker',-1,0)
     assert fw.call('antenna_set_grid',1_000_000,30_000_000,501)
     fw.set_field('antenna_auto_count',0,'B',0)
@@ -155,12 +155,12 @@ def check_dips(elf):
         fw.call('antenna_store_sample',i,fw.address('lcd_buffer'))
     fw.call('antenna_complete',1000)
     bank=fw.call('antenna_marker_bank')
-    fw.cpu.mem_write(bank,struct.pack('<BxHI',1,250,fw.call('antenna_frequency',250)))
+    fw.cpu.mem_write(bank,struct.pack('<BHI',1,250,fw.call('antenna_frequency',250)))
     assert fw.call('antenna_find_marker',1,0)
-    assert struct.unpack('<BxHI',fw.read(bank,8))==(1,475,fw.call('antenna_frequency',475))
+    assert struct.unpack('<BHI',fw.read(bank,7))==(1,475,fw.call('antenna_frequency',475))
     fw.set_field('antenna_auto_count',0,'B',7)
-    for m in range(7):
-        fw.cpu.mem_write(bank+8*m,struct.pack('<BxHI',1,m,fw.call('antenna_frequency',m)))
+    for m in range(8):
+        fw.cpu.mem_write(bank+7*m,struct.pack('<BHI',1,m,fw.call('antenna_frequency',m)))
     fw.set_field('menu_stack',0,'<I',fw.address('antenna_marker_items'))
     row=5
     label=struct.unpack('<I',fw.read(fw.address('antenna_marker_items')+12*row+4,4))[0]
@@ -168,7 +168,7 @@ def check_dips(elf):
     fw.call('menu_invoke',row)
     fw.call('antenna_complete',1000)
     assert fw.read_symbol('antenna_auto_count')==bytes(1)
-    assert all(fw.read(bank+8*m,1)==bytes(1) for m in range(7))
+    assert all(fw.read(bank+7*m,1)==bytes(1) for m in range(8))
     assert struct.unpack_from('<i',fw.read_symbol('current_props'),len(fw.read_symbol('current_props'))-8)[0]==-1
 
 
@@ -251,7 +251,7 @@ def check_touch_shortcuts(elf):
     assert fw.address('menu_format') not in children('menu_system')
     assert fw.address('menu_format') not in children('antenna_style_items')
     assert fw.address('menu_format') in children('menu_trace_style')
-    assert children('antenna_style_items')==[fw.address(name) for name in ('antenna_line_items','antenna_scale_items','theme_items','toggle_ham','toggle_mars')]+[0]
+    assert children('antenna_style_items')==[fw.address(name) for name in ('antenna_line_items','antenna_scale_items','theme_items','toggle_ham')]+[0]
     assert fw.address('menu_scale') in children('menu_trace_style')
     assert fw.address('menu_native_plot_cb') in children('menu_trace_style')
     assert fw.address('antenna_marker_items') in children('antenna_sweep_items')
@@ -363,19 +363,19 @@ def check_touch_shortcuts(elf):
 
     # Selecting an automatic marker for its readout does not make it editable.
     auto_bank=fw.call('antenna_marker_bank')
-    fw.cpu.mem_write(auto_bank+8*2,struct.pack('<BxHI',1,0,50_000))
+    fw.cpu.mem_write(auto_bank+7*2,struct.pack('<BHI',1,0,50_000))
     fw.set_field('auto_mask',0,'B',1<<2)
     fw.set_field('antenna_auto_count',0,'B',1)
     def drag_tag():
-        stride=len(fw.read_symbol('flags'))//7
+        stride=len(fw.read_symbol('flags'))//8
         fw.cpu.mem_write(fw.address('flags')+2*stride,struct.pack('<hhhhBBB',200,222,190,200,0,1,1))
         tap(200,208,drag=(600,208))
-        return struct.unpack('<BxHI',fw.read(auto_bank+16,8))
+        return struct.unpack('<BHI',fw.read(auto_bank+14,7))
     assert drag_tag()==(1,0,50_000) and fw.call('antenna_marker_is_auto',2)
     hook('btn_check',lambda:0x10)
     hook('btn_wait_release',lambda:0)
     fw.call('ui_process_normal')
-    assert fw.call('antenna_marker_is_auto',2) and fw.read(auto_bank+16,8)==struct.pack('<BxHI',1,0,50_000)
+    assert fw.call('antenna_marker_is_auto',2) and fw.read(auto_bank+14,7)==struct.pack('<BHI',1,0,50_000)
     hook('btn_check',lambda:0)
     tap(755,466)
     tap(100,60+48*2)
@@ -393,9 +393,9 @@ def check_touch_shortcuts(elf):
     assert current_menu()==fw.address('marker_sets_items')
     tap(740,3*58+28)
     assert fw.call('marker_set_used',0)
-    fw.cpu.mem_write(auto_bank+16,bytes(8))
+    fw.cpu.mem_write(auto_bank+14,bytes(7))
     tap(740,28)
-    assert struct.unpack('<BxHI',fw.read(auto_bank+16,8))[1]==375
+    assert struct.unpack('<BHI',fw.read(auto_bank+14,7))[1]==375
     tap(740,6*58+28)  # Back from Sets
     tap(740,28)
     tap(740,2*58+28)  # Manual M3
@@ -410,7 +410,7 @@ def check_touch_shortcuts(elf):
     assert current_menu()==fw.address('marker_edit_items') and not fw.call('antenna_marker_is_auto',2)
     tap(740,86)  # AUTO M3, no live matching sweep yet
     assert current_menu()==fw.address('antenna_manual_items')
-    assert fw.read_symbol('antenna_auto_count')[0]==1 and not fw.read(auto_bank+16,1)[0]
+    assert fw.read_symbol('antenna_auto_count')[0]==1 and not fw.read(auto_bank+14,1)[0]
     fw.call('ui_mode_normal')
     # The direct Markers shortcut keeps its own Back path after edits.
     tap(755,466)
@@ -424,11 +424,11 @@ def check_touch_shortcuts(elf):
         assert current_menu()==fw.address('antenna_kind_items') and fw.read_symbol('ui_mode')[0]==1
     tap(740,3*58+28)
     tap(740,2*58+28)
-    for n in (0,7,3):
-        tap(740,n*52+26)
+    for n in (0,8,3):
+        tap(740,n*48+24)
         assert fw.read_symbol('antenna_auto_count')==bytes([n])
         assert current_menu()==fw.address('antenna_count_items') and fw.read_symbol('ui_mode')[0]==1
-    tap(740,8*52+26)
+    tap(740,9*48+24)
     assert current_menu()==fw.address('antenna_marker_items')
     tap(740,7*58+28)
     assert fw.read_symbol('ui_mode')[0]==0
@@ -516,7 +516,7 @@ def check(elf, screenshot):
     fw.call('antenna_auto')
     props = fw.read_symbol('current_props')
     start = len(props) - 64
-    slots = [struct.unpack_from('<BxH', props, start+8*m) for m in range(7)]
+    slots = [struct.unpack_from('<BH', props, start+7*m) for m in range(8)]
     assert slots[0][0] and sum(s[0] for s in slots) >= 3, slots
     assert len({i for enabled, i in slots if enabled}) == sum(e for e, i in slots)
 
@@ -556,10 +556,10 @@ def check(elf, screenshot):
     def chart_pixel(x,y):
         return struct.unpack_from('<H',panel,2*(800*y+x))[0]
     flags=fw.read_symbol('flags')
-    colors=struct.unpack('<7H',fw.read_symbol('antenna_marker_colors'))
+    colors=struct.unpack('<8H',fw.read_symbol('antenna_marker_colors'))
     seen=set()
-    for m in range(7):
-        x,y,_,visible,auto=struct.unpack_from('<hhBBB',flags,m*(len(flags)//7)+4)
+    for m in range(8):
+        x,y,_,visible,auto=struct.unpack_from('<hhBBB',flags,m*(len(flags)//8)+4)
         if not visible: continue
         assert auto==fw.call('antenna_marker_is_auto',m)
         assert chart_pixel(x+1,y+1)==(0x10c4 if auto else colors[m])
@@ -597,7 +597,7 @@ def check(elf, screenshot):
     assert bytes(panel) == linear
     bank=fw.call('antenna_marker_bank')
     saved=fw.read(bank,7*8)
-    for m in range(7): fw.cpu.mem_write(bank+8*m,bytes(1))
+    for m in range(8): fw.cpu.mem_write(bank+7*m,bytes(1))
     render()
     background=struct.pack('<H',0x10c4)
     for y in range(455,478):
@@ -652,9 +652,6 @@ def check(elf, screenshot):
     fw.call('toggle_ham',0)
     render()
     assert chart_pixel(73,125)==0x21c9 and chart_pixel(90,125)==0x10c4
-    assert chart_pixel(251,125)==0x10c4
-    fw.call('toggle_mars',0)
-    render()
     for center in (24,73,168,251,363,471,558,659,767):
         assert any(chart_pixel(x,y)==0xef7d for x in range(center-8,center+8) for y in range(55,70)),center
     # A filesystem sector write borrows cached coordinates, never live samples.
@@ -664,15 +661,12 @@ def check(elf, screenshot):
     render()
     assert bytes(panel)==shaded
     for x in (251,471,659):
-        assert chart_pixel(x,125)==0x5a50,x
+        assert chart_pixel(x,125)==0x21c9,x
     for x in (23,73,168,363,558,767):
         assert chart_pixel(x,125)==0x21c9,x
     fw.call('toggle_ham',0)
     render()
-    assert chart_pixel(73,125)==0x10c4 and chart_pixel(251,125)==0x5a50
-    fw.call('toggle_mars',0)
-    render()
-    assert chart_pixel(251,125)==0x10c4
+    assert chart_pixel(73,125)==0x10c4 and chart_pixel(251,125)==0x10c4
     grid=struct.unpack_from('<51I', fw.read_symbol('current_props'),16)
     assert grid[0]==1_000_000 and grid[-1]==30_000_000
     for name in ('nt35510_drawstring','menu_text','nt35510_fill'):
@@ -713,13 +707,13 @@ def check(elf, screenshot):
         assert fw.call('keypad_click',12)==0 and fw.read(bank,7*8)==before
         for digit in '1523': fw.call('keypad_click',int(digit)+1)
         assert fw.call('keypad_click',13)==1  # 1523 kHz
-        enabled,idx,hz=struct.unpack('<BxHI',fw.read(bank+6*8,8))
+        enabled,idx,hz=struct.unpack('<BHI',fw.read(bank+6*7,7))
         assert enabled and hz==1_523_000 and idx==(52 if points==101 else 261)
         assert fw.read(bank,6*8)==before[:6*8]
         assert fw.call('antenna_points')==points and fw.call('antenna_frequency',points-1)==2_000_000
         fw.call('antenna_remove_marker',6)
         fw.call('antenna_auto')
-        assert not fw.read(bank+6*8,1)[0]
+        assert not fw.read(bank+6*7,1)[0]
     # Enter STEP through the frequency keypad and verify every applied interval.
     for step_khz, stop, count in [(100,30_000_000,291),(10,6_000_000,501),
                                   (300,29_800_000,97),(29_000,30_000_000,2),
@@ -739,7 +733,9 @@ def check(elf, screenshot):
         assert [fw.call('antenna_frequency',i) for i in range(count)]==list(range(1_000_000,stop+1,step_khz*1000))
     # Migrate an actual four-marker layout, including the differently placed active ID.
     p=fw.read_symbol('current_props')
-    old=bytearray(p[:len(p)-64+32])
+    old=bytearray(p[:-64])
+    for enabled,index,hz in struct.iter_unpack('<BHI',p[-64:-36]):
+        old.extend(struct.pack('<BxHI',enabled,index,hz))
     old.extend(struct.pack('<iI', 2, 0))
     struct.pack_into('<I',old,0,0x4e460201)
     checksum=0
@@ -748,7 +744,7 @@ def check(elf, screenshot):
     fw.cpu.mem_write(FIRST_SLOT,bytes(old))
     assert fw.call('caldata_recall',0)==0
     p=fw.read_symbol('current_props')
-    assert p[-32:-8]==bytes(24) and struct.unpack_from('<i',p,len(p)-8)[0]==2
+    assert p[-36:-8]==bytes(28) and struct.unpack_from('<i',p,len(p)-8)[0]==2
     print('Passed antenna sweep, reference, markers, rendering, menu clipping and legacy recall.')
 
 

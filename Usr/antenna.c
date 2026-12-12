@@ -1,6 +1,7 @@
 /* Native-pixel S11 view. Measurements are published only after a complete sweep. */
 #include "display_layout.h"
 #include "antenna.h"
+#include "system.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -64,7 +65,7 @@ uint8_t antenna_auto_kind, antenna_auto_count, antenna_sinc, antenna_thin, anten
 uint32_t antenna_sweep_ms, generator_step_ms=2;
 static unsigned timed_points = 101;
 const uint16_t antenna_marker_colors[MARKER_COUNT] = {
-  0x5dff, 0xfca0, 0xb39f, 0x67d2, 0xfc58, 0xff8b, 0xffff
+  0x5dff, 0xfca0, 0xb39f, 0x67d2, 0xfc58, 0xff8b, 0xffff, 0xf986
 };
 static const uint16_t ref_colors[] = {0x663b, 0xfd10, 0xb39f, 0x7f34};
 extern uint8_t ui_mode;
@@ -272,7 +273,6 @@ int antenna_has_markers(void)
 
 uint8_t antenna_tags_hidden;
 uint8_t highlight_ham;
-uint8_t highlight_mars;
 /* The first six rows also drive the RANGE shortcuts. */
 const sweep_band_t sweep_bands[]={
   {3500000,3800000,"80m"}, {7000000,7200000,"40m"},
@@ -287,15 +287,14 @@ typedef struct {
   int16_t left, right, label_x;
   uint8_t index, width;
 } band_span_t;
-static band_span_t band_pixels[HAM_BAND_COUNT+MARS_BAND_COUNT];
+static band_span_t band_pixels[HAM_BAND_COUNT];
 static unsigned visible_bands;
 
 static void prepare_bands(uint32_t start,uint32_t stop)
 {
   visible_bands=0;
-  if(start>=stop)return;
-  for(unsigned i=0;i<HAM_BAND_COUNT+MARS_BAND_COUNT;i++){
-    if(!(i>=HAM_BAND_COUNT?highlight_mars:highlight_ham))continue;
+  if(!highlight_ham || start>=stop)return;
+  for(unsigned i=0;i<HAM_BAND_COUNT;i++){
     uint32_t lo=sweep_bands[i].lo,hi=sweep_bands[i].hi;
     if(lo>stop || hi<start)continue;
     if(lo<start)lo=start;
@@ -566,7 +565,7 @@ int mode_ref_save(void)
   return 1;
 }
 
-void antenna_complete(uint32_t duration)
+__attribute__((noipa)) void antenna_complete(uint32_t duration)
 {
   if (!antenna_active() || instrument_mode>=MODE_CW) return;
   live.count=antenna_points();
@@ -886,10 +885,11 @@ unsigned antenna_encode_slot(void *buffer)
 int antenna_decode_slot(const void *buffer)
 {
   const antenna_slot_t *r=buffer;
-  if(r->magic!=ANTENNA_SLOT_MAGIC || r->checksum!=reference_checksum(r,offsetof(antenna_slot_t,checksum)) ||
+  int legacy=r->magic==OLD_ANTENNA_SLOT_MAGIC;
+  if((!legacy && r->magic!=ANTENNA_SLOT_MAGIC) || r->checksum!=reference_checksum(r,offsetof(antenna_slot_t,checksum)) ||
      r->count<=SWEEP_POINTS || r->count>mode_point_limit() || r->lo<START_MIN || r->hi>mode_frequency_limit() ||
      r->lo>r->hi || (r->hi!=r->lo && r->hi-r->lo<r->count-1u) ||
-     !isfinite(r->delay) || r->selected < -1 || r->selected>=MARKER_COUNT)return 0;
+     !isfinite(r->delay) || r->selected < -1 || r->selected>=(legacy?7:MARKER_COUNT))return 0;
   int t=-1;
   for(int i=0;i<TRACES_MAX;i++){
     if(r->traces[i].type>=TRC_COUNT || r->traces[i].channel>1 ||
@@ -900,13 +900,16 @@ int antenna_decode_slot(const void *buffer)
     }
   }
   if(t<0)return 0;
-  for(int i=0;i<MARKER_COUNT;i++)if(r->marker[i].enabled>1 ||
-    r->marker[i].index<0 || r->marker[i].index>=r->count)return 0;
+  marker_t decoded[MARKER_COUNT];
+  memcpy(decoded,r->marker,sizeof decoded);
+  if(legacy)migrate_markers(decoded,7);
+  for(int i=0;i<MARKER_COUNT;i++)if((unsigned)decoded[i].enabled>1 ||
+    decoded[i].index<0 || decoded[i].index>=r->count)return 0;
   antenna_leave_dense();
   memcpy(trace,r->traces,sizeof r->traces);uistat.current_trace=t;
   antenna_set_grid(r->lo,r->hi,r->count);
   cal_status=r->status;electrical_delay=r->delay;active_marker=r->selected;
-  memcpy(dense_markers,r->marker,sizeof dense_markers);
+  memcpy(dense_markers,decoded,sizeof dense_markers);
   memcpy(current_props.antenna_terms,r->term,sizeof current_props.antenna_terms);
   memcpy(tracking,r->term[2],sizeof tracking);
   return 1;
@@ -950,7 +953,7 @@ void antenna_marker_readout(int m,char *out,unsigned len)
   if (m<0 || !antenna_marker_bank()[m].enabled) {snprintf(out,len,"Off");return;}
   float v=matches_grid()?ratios[antenna_marker_bank()[m].index]:NAN;
   if (isnan(v)) snprintf(out,len,"--");
-  else if (!isfinite(v) || v>999) snprintf(out,len,">999");
+  else if (!isfinite(v) || v>999) snprintf(out,len,S_INFINITY);
   else snprintf(out,len,"%.2f",(double)v);
 }
 
@@ -1063,12 +1066,12 @@ static void prepare_curve(int layer,const capture_t *c,int show)
   }
 }
 
-/* Up to eight long rows (Smith header and seven markers). Axis labels,
+/* Up to nine long rows (Smith header and eight markers). Axis labels,
  * titles and status strings fit in 20 bytes each, including the NUL. */
-enum { LABEL_COUNT=26, LABEL_SIZE=44 };
+enum { LABEL_COUNT=27, LABEL_SIZE=44 };
 typedef struct { int16_t x,y; uint16_t color; uint8_t large,length; uint16_t offset; } label_t;
 static label_t labels[LABEL_COUNT];
-static char label_text[LABEL_COUNT*20+8*(LABEL_SIZE-20)];
+static char label_text[LABEL_COUNT*20+(MARKER_COUNT+1)*(LABEL_SIZE-20)];
 static unsigned label_end;
 static unsigned label_count;
 static int tick_x[9], tick_count;
@@ -1156,7 +1159,7 @@ static void prepare_labels(int hide_paused)
   if(instrument_mode!=MODE_SWR)label(184,11,MUTED,0,instrument_mode==MODE_SMITH?"S11":instrument_mode==MODE_VNA?"S21":"TX1");
   uint32_t start=antenna_frequency(0), stop=antenna_frequency(antenna_points()-1),span=stop-start;
   const char *band=start==1000000 && stop==30000000?"HF":"Custom";
-  for(unsigned i=0;i<HAM_BAND_COUNT+MARS_BAND_COUNT;i++)
+  for(unsigned i=0;i<HAM_BAND_COUNT;i++)
     if(start==sweep_bands[i].lo && stop==sweep_bands[i].hi)band=sweep_bands[i].name;
   snprintf(buf,sizeof buf,"%s   %d pts",band,antenna_points());
   label(panel_portrait?8:235,panel_portrait?45:11,INK,0,instrument_mode==MODE_CW?"":buf);
@@ -1473,7 +1476,7 @@ static void draw_tile(int has_markers)
     for(unsigned k=0;k<visible_bands;k++){
       const band_span_t *span=&band_pixels[k];
       if(span->left<ox+tw && span->right>=ox)
-        box(span->left,TOP,span->right-span->left+1,BOTTOM-TOP+1,span->index>=HAM_BAND_COUNT?0x5a50:0x21c9);
+        box(span->left,TOP,span->right-span->left+1,BOTTOM-TOP+1,0x21c9);
     }
     for(int k=0;k<tick_count;k++){
       box(tick_x[k],TOP,1,BOTTOM-TOP+1,0x428b);
@@ -1487,7 +1490,7 @@ static void draw_tile(int has_markers)
         const band_span_t *span=&band_pixels[k];
         if(span->width && span->label_x<ox+tw && span->label_x+span->width>ox)
           text_at(span->label_x,TOP+18,sweep_bands[span->index].name,&font_08x15,
-                  INK,span->index>=HAM_BAND_COUNT?0x5a50:0x21c9);
+                  INK,0x21c9);
       }
     }
     for(int pass=0;pass<3;pass++){

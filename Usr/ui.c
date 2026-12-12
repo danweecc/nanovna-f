@@ -1245,16 +1245,18 @@ const menuitem_t menu_top[] = {
 
 #define MENU_STACK_DEPTH_MAX 6
 #define MENU_ROW_HEIGHT 29
-#define MENU_MAX_ROWS 9
+#define MENU_MAX_ROWS 10
 uint8_t menu_current_level = 0;
 const menuitem_t *menu_stack[MENU_STACK_DEPTH_MAX] = { menu_top };
 static void ensure_selection(void);
 #include "antenna_menu.inc"
 
-/* Touch positions are half-resolution. Only Auto Count needs nine rows. */
+/* Menu dimensions use half-resolution touch coordinates. */
 static int menu_row_height(const menuitem_t *menu)
 {
-  return menu==antenna_count_items ? (panel_portrait?25:26) : MENU_ROW_HEIGHT;
+  if(menu==antenna_count_items)return 24;
+  if(menu==antenna_manual_items || menu==antenna_remove_items)return panel_portrait?25:26;
+  return MENU_ROW_HEIGHT;
 }
 
 static void
@@ -1622,7 +1624,7 @@ static void draw_menu_button(const menuitem_t *menu, int i)
     config.brightness==brightness_levels[i];
   if (antenna_active() || menu==menu_brightness){
     int chosen=brightness_selected || (menu[i].reference==toggle_ham && highlight_ham) ||
-        (menu[i].reference==toggle_mars && highlight_mars) || (menu==antenna_kind_items && i==antenna_auto_kind) ||
+        (menu==antenna_kind_items && i==antenna_auto_kind) ||
         (menu==antenna_line_items && (i==antenna_sinc || i==LINE_WIDTH_FIRST+antenna_thin)) ||
         (menu==antenna_count_items && i==antenna_auto_count);
     fg=chosen?0xfe8a:0xffff;
@@ -1770,8 +1772,8 @@ menu_apply_touch(void)
     touch_wait_stable_release();
     return;
   }
-  if(menu==antenna_marker_items && touch_x*2<PLOT_RIGHT_OPEN && touch_y*2>=44 && touch_y*2<44+48*MARKER_COUNT){
-    int m=(touch_y*2-44)/48;
+  if(menu==antenna_marker_items && touch_x*2<PLOT_RIGHT_OPEN && touch_y*2>=54 && touch_y*2<54+42*MARKER_COUNT){
+    int m=(touch_y*2-54)/42;
     if(m<MARKER_COUNT && antenna_marker_bank()[m].enabled){
       previous_marker=active_marker;active_marker=m;
       touch_wait_release();draw_marker_rows(0);return;

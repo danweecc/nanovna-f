@@ -79,13 +79,16 @@ void antenna_coefficient(int term,int i,float out[2]);
 void session_restore(void);
 void session_poll(int immediate);
 int marker_set_used(int slot);
+void refresh_marker_set_button(int slot);
+void marker_set_usb(int argc,const char *argv[]);
 void marker_set_action(int item);
 int session_clear(void);
 extern uint32_t session_generation;
 extern uint8_t session_io_error, session_restoring;
 unsigned antenna_encode_slot(void *buffer);
 int antenna_decode_slot(const void *buffer);
-#define ANTENNA_SLOT_MAGIC 0x414e5401u
+#define OLD_ANTENNA_SLOT_MAGIC 0x414e5401u
+#define ANTENNA_SLOT_MAGIC 0x414e5402u
 void antenna_complete(uint32_t duration);
 void antenna_grid_changed(void);
 void antenna_invalidate(void);
@@ -105,10 +108,9 @@ int antenna_find_marker(int direction, int kind);
 void antenna_auto(void);
 extern uint8_t antenna_tags_hidden;
 extern uint8_t highlight_ham;
-extern uint8_t highlight_mars;
-enum { HAM_BAND_COUNT=9, MARS_BAND_COUNT=3 };
+enum { HAM_BAND_COUNT=12 };
 typedef struct { uint32_t lo, hi; const char *name; } sweep_band_t;
-extern const sweep_band_t sweep_bands[HAM_BAND_COUNT+MARS_BAND_COUNT];
+extern const sweep_band_t sweep_bands[HAM_BAND_COUNT];
 void antenna_toggle_tags(void);
 int antenna_has_markers(void);
 void antenna_marker_readout(int id, char *out, unsigned len);

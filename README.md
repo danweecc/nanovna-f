@@ -19,18 +19,18 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector netw
 | [Sweep Generator](MANUAL.md#sweep-generator) | Step through a frequency range at a chosen rate. |
 | [LCR Meter](MANUAL.md#lcr-meter) | Estimate component values, resistance, reactance, Q and resonance. |
 
-The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface), [Style menu and theme previews](MANUAL.md#style-menu), calibration, seven colour-coded markers, trace export and [taking screenshots](MANUAL.md#screenshots).
+The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface), [Style menu and theme previews](MANUAL.md#style-menu), calibration, eight colour-coded markers, trace export and [taking screenshots](MANUAL.md#screenshots).
 
 ## Compared to 1.0.5
 
-| Feature | Original firmware 1.0.5 | This project · base14.36 |
+| Feature | Original firmware 1.0.5 | This project · base14.41 |
 | --- | --- | --- |
 | Measurement layout | Up to four traces with independent formats, scales and channels | One main measurement at a time, with optional comparison traces |
 | SWR and Smith sampling | 51, 101, 201 or 301 points | **2–501 points** or choose the frequency step |
 | SWR sweep time · 50 kHz–1 GHz, including redraw | No matched 101-point timing on HW3.1. Stock supports up to 301 points. | **1.53 s at 101 points** (base12.14) and **4.45 s at 501 points** (base14.36). [Timing details](HARDWARE-TEST.md#base1436-s11-sweep-timing) |
 | Transmission sampling | Sweep presets up to 301 points | **2–101 points** for S21, with log magnitude and phase |
 | Frequency range | Guide shows 10 kHz–1.5 GHz | 50 kHz–1 GHz for measurements, up to 270 MHz for generators |
-| Markers | Four markers, maximum/minimum, search, tracking and delta | **Seven colour-coded markers**, automatic dips, peaks or both, manual pins, dragging and a list of readings |
+| Markers | Four markers, maximum/minimum, search, tracking and delta | **Eight colour-coded markers**, automatic dips, peaks or both, manual pins, dragging and a list of readings |
 | Marker memory | Named marker sets are not listed in the guide | Three reusable sets retain manual frequencies and automatic search settings |
 | Settings after power-off | Save Config and numbered save/recall slots | Automatically restores mode, sweep, display and marker settings. Analysers start running and generators start off |
 | SWR comparisons | Reference position and value adjust the display scale | **Reference A and B** each retain a captured curve across restarts after **Save**. Show, hide or recolour either trace |

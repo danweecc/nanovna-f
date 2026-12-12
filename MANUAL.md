@@ -102,12 +102,7 @@ To compare on the instrument, pause a completed sweep, open **Style → Line Typ
 
 ### Band highlights
 
-On SWR and Transmission, tap **Ham Bands** or **Mars Bands** to toggle each group independently. Enable either, both or neither. The SWR screenshot above shows both enabled, with **30m** and **20m** labelled. Zoom in using **Range** if a band is too narrow to see.
-
-| Menu label | Highlighted bands |
-| --- | --- |
-| **Ham Bands** | 160, 80, 40, 20, 15, 10, 6 and 2 m, plus 70 cm |
-| **Mars Bands** | 30, 17 and 12 m, as grouped in this firmware |
+On SWR and Transmission, tap **Style → Ham Bands** to show or hide the 160, 80, 40, 30, 20, 17, 15, 12, 10, 6 and 2 m bands and the 70 cm band. Zoom in using **Range** if a band is too narrow to see.
 
 Highlighting leaves the sweep endpoints unchanged. To change the sweep itself, choose **Sweep → Range → Bands**.
 
@@ -167,7 +162,7 @@ For SWR and Smith, complete Open, Short and Load. For Transmission, also complet
 
 ## Markers
 
-Tap **Markers** or choose **Sweep → Markers**. There are seven colour-coded slots, M1–M7. Tap a row or tag to select it. The active readout follows that marker. Selection alone leaves its type unchanged.
+Tap **Markers** or choose **Sweep → Markers**. There are eight colour-coded slots, M1–M8. Tap a row or tag to select it. The active readout follows that marker. Selection alone leaves its type unchanged.
 
 ![Two outlined automatic dip tags and one solid manual tag on a simulated 20 m antenna sweep](docs/images/tags.png)
 
@@ -177,7 +172,7 @@ In this example M1 and M2 track dips. M3 stays at 14.175 MHz, so you can watch w
 
 | Task | How to do it |
 | --- | --- |
-| Track minima or maxima | Choose **Auto Type → Dips**, **Peaks** or **Both**, then **Auto Count → 1–7**. Choosing a type while the count is off starts one automatic marker. |
+| Track minima or maxima | Choose **Auto Type → Dips**, **Peaks** or **Both**, then **Auto Count → 1–8**. Choosing a type while the count is off starts one automatic marker. |
 | Set a fixed frequency | Choose **Manual →** an unused slot, enter an in-range frequency and tap its unit. The reading comes from the nearest measured point. |
 | Move a manual marker | Drag its solid tag, or choose **Manual → M3 → Frequency** to edit M3 precisely. The physical arrows move a selected manual marker one sample at a time. On Smith, drag along the trace. |
 | Freeze an automatic result | Under **Manual**, tap **Pin M1** for M1. The outlined tag becomes solid and you can drag it. The automatic count drops by one. |
@@ -190,6 +185,20 @@ In this example M1 and M2 track dips. M3 stays at 14.175 MHz, so you can watch w
 Automatic tags cannot be dragged. The search favours distinct valleys and crests, so fewer than the requested number may qualify. Manual markers also occupy slots. On Smith the search uses reflection magnitude, and on Transmission it uses the selected view.
 
 A set stores manual frequencies and automatic search settings. It does not store the measured trace. When loading a set, manual frequencies outside the current range are skipped. Restore the original range and load the set again to recover them. Automatic positions are found again from new data.
+
+### Export or import a marker set over USB
+
+Base14.42 adds USB transfer for the three saved presets. To export the markers on the chart, first choose **Markers > Sets > Save 1**, **Save 2** or **Save 3**. Connect the instrument in normal operating mode and close any application using its serial port.
+
+From the firmware source folder, run the following commands with Python 3 and pyserial. Substitute your port for `COM10`. This example exports preset 1 and imports it into preset 3.
+
+```shell
+python -m pip install pyserial
+python tools/marker_sets.py export 1 antenna.json --port COM10
+python tools/marker_sets.py import 3 antenna.json --port COM10
+```
+
+Use a new filename for each export. The JSON file lists M1 through M8 in order. Each manual pin has a frequency in Hz, and a null entry means the slot has no manual pin. The file also contains the automatic search type, requested count and excluded slots. Import replaces the destination preset and verifies it by reading it back. Choose **Markers > Sets > Load 3** when you want to apply it to the chart.
 
 ## SWR Analyzer
 

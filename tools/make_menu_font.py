@@ -44,7 +44,7 @@ def generate(source, target):
     scale = 26/font['head'].unitsPerEm
     glyphs = font.getGlyphSet()
     data, offsets, widths = [], [], []
-    for code in (*range(32,127),0x03a9):  # S_OHM follows ASCII
+    for code in (*range(32,127),0x03a9,0x221e):  # S_OHM and S_INFINITY follow ASCII
         glyph = glyphs[font.getBestCmap()[code]]
         pen = Outline(glyphs, scale)
         glyph.draw(pen)
