@@ -1,10 +1,17 @@
 # NanoVNA-F operating manual
 
-**HW3.1 · base14.61** · [Installation and recovery](README.md#installation)
+**Base14.61** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
 
-The full-range sweep in [SWR Analyzer](#swr-analyzer) was captured over USB from an HW3.1 running base14.35. The other illustrations use simulated measurements from several firmware builds. The Style and touch examples use base14.36.
+The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The marker list, Style menus, sampling, saved traces, Smith, Transmission, LCR and date/time examples use base14.61. Earlier illustrations may differ in small details.
 
-[User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [Sweep generator](#sweep-generator) · [LCR](#lcr-meter) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
+[User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [Sweep generator](#sweep-generator) · [LCR](#lcr-meter) · [Saved traces](#save-and-retrieve-trace-data) · [HW3.2 clock](#date-and-time-on-experimental-hw32-builds) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
+
+## Quick start
+
+1. Check the board revision and open **System > Version** on the SWR screen. The experimental HW3.2 builds have a `-hw32` suffix. The suffix identifies the firmware loaded on the unit. Check the physical board separately.
+2. Tap the title to choose a mode. For an antenna, choose **SWR Analyzer** and use Port 1. For a filter, choose **Transmission** and connect the filter between Port 1 and Port 2 after calibration.
+3. Tap the horizontal axis to set the [range](#sweep-setup). Use **Sweep > Sampling** to choose the number of points. If upgrading from base14.50 or earlier, [recalibrate](#calibration) because the tuning and gain settings have changed.
+4. Wait for a complete sweep. Open **Markers** to find a dip or peak. To keep the result, use **Sweep > Save Trace**. To inspect the file later, open **Sweep > Load Trace**.
 
 ## User interface
 
@@ -39,6 +46,8 @@ If a marker covers an axis shortcut, tap **Hide tags**, then tap the axis. Band 
 - **Up / down** move through menu choices and wrap at the ends. On the chart, they move the selected manual marker one sample at a time.
 - **Middle button** selects the highlighted item. Hold it for about half a second to [save a screenshot](#screenshots) from a normal chart or menu.
 
+**HW3.2 controls (experimental).** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The diagnostic build disables storage writes, so use [USB screen capture](#screenshots) to document a test.
+
 ### Entering numbers
 
 ![Start-frequency keypad with unit buttons, arrows, delete and cancel](docs/images/touch-keypad.png)
@@ -53,8 +62,10 @@ Tap an empty part of a measurement screen and choose **Style**. The available co
 
 | SWR Analyzer | Smith S11 | Transmission S21 |
 | --- | --- | --- |
-| ![SWR Style menu with both band groups enabled](docs/images/style-swr.png) | ![Smith Style menu with Orientation and Touch Test](docs/images/style-smith.png) | ![Transmission Style menu](docs/images/style-s21.png) |
-| Line type, SWR scale, theme and band highlights | Line type, theme, orientation and touch test | Line type, theme and band highlights |
+| ![SWR Style menu with Ham Bands and Marker Info](docs/images/style-swr.png) | ![Smith Style menu with Orientation and Touch Test](docs/images/style-smith.png) | ![Transmission Style menu](docs/images/style-s21.png) |
+| Line type, SWR scale, theme, ham bands and marker info | Line type, theme, orientation, touch test and marker info | Line type, theme, ham bands and marker info |
+
+**Marker Info** adds a [table of readings](#markers) to the landscape chart. **Ham Bands** includes 30 m, 17 m and 12 m. These bands no longer have a separate switch.
 
 ### Themes
 
@@ -122,7 +133,9 @@ Use **Style → Touch Test** to check where a press registers. Press the **physi
 2. For a shortcut, open **Range → Bands** and tap **80 m**, **40 m**, **20 m**, **10 m**, **2 m**, **70 cm** or **HF 1–30 MHz**. A single tap applies the preset. **Max Range** selects the full range of the mode.
 3. Open **Sweep → Sampling**. Choose **Points** to keep both endpoints, or **Step** to keep a particular frequency interval. Check the resulting stop frequency before returning to the chart.
 
-![Sampling page showing 14 to 14.35 MHz in 101 points at 3500 Hz intervals](docs/images/sampling.png)
+| Sweep menu | Sampling limits |
+| --- | --- |
+| ![Sweep menu showing Range, Sampling, Markers, Save Trace and Load Trace](docs/images/sweep.png) | ![Sampling a 20 m sweep at 3500 Hz intervals with limits of 501 points and 2700 MHz](docs/images/sampling.png) |
 
 **Points** includes the start and stop. For 14.000–14.350 MHz, 101 points give 100 intervals of 3.5 kHz. With 501 points the interval becomes 700 Hz. **Step** uses only whole intervals and lowers Stop if the requested spacing needs too many points. For example, 500 Hz steps over that range would need 701 points. With a 501-point limit, the sweep ends at 14.250 MHz.
 
@@ -159,7 +172,7 @@ Choose each step, follow its picture and press **Cal** once the standard is fitt
 
 For SWR and Smith, complete Open, Short and Load. For Transmission, also complete Isolation and Thru. Above 101 points only the one-port steps are available. If the instrument questions a standard, check the connection and retry. The check cannot identify every incorrect fixture.
 
-- From base14.53, the guide applies correction automatically when all required steps are accepted, in any order. Look for **Correction on** on the summary page. Earlier builds require **Use Cal**.
+- The guide applies correction automatically when all required steps are accepted, in any order. Look for **Correction on** on the summary page. Only builds before base14.53 require **Use Cal** after a complete calibration.
 - **Correction partial** means the required steps are incomplete for this mode. Check the step list and the correction state. **Correction** switches the computed correction on or off.
 - **Save Slot → Save 0–6** stores a reusable calibration. Choose an expendable slot. **Load Slot** recalls one. Check the range, point count and correction after recall or restart. The age display may be unknown after a restart.
 - Recalibrate after changing the measurement setup. A saved reference and the [LCR fixture calibration](#fixture-calibration) serve different purposes.
@@ -172,7 +185,13 @@ Tap **Markers** or choose **Sweep → Markers**. There are eight colour-coded sl
 
 ![Marker list showing the matching frequencies, types, SWR values and unused slots](docs/images/markers.png)
 
-In this example M1 and M2 track dips. M3 stays at 14.175 MHz, so you can watch what happens there while tuning the antenna.
+M1 and M2 track dips at 14.105 and 14.2555 MHz. M3 stays at 14.175 MHz. The purple bar marks M3 as the selected row. Tap **Type** to change its behaviour or **Sets** to save the setup.
+
+| Type with M3 selected | Three empty preset slots |
+| --- | --- |
+| ![Type menu offers Auto M3 for the selected fixed marker](docs/images/type.png) | ![Marker sets showing three Save buttons and greyed-out Load buttons](docs/images/sets.png) |
+
+In the left example, **Auto M3** is the action available for M3. Its current type is **Fixed**, shown in the list. The **Dips**, **Peaks** and **Both** choices apply to all automatic markers.
 
 | Task | How to do it |
 | --- | --- |
@@ -198,7 +217,7 @@ A set stores manual frequencies and automatic search settings. It does not store
 
 ### Export or import a marker set over USB
 
-Base14.42 adds USB transfer for the three saved presets. To export the markers on the chart, first choose **Markers > Sets > Save 1**, **Save 2** or **Save 3**. Connect the instrument in normal operating mode and close any application using its serial port.
+USB transfers work with the three saved presets. To export the markers on the chart, first choose **Markers > Sets > Save 1**, **Save 2** or **Save 3**. Connect the instrument in normal operating mode and close any application using its serial port.
 
 From the firmware source folder, run the following commands with Python 3 and pyserial. Substitute your port for `COM10`. This example exports preset 1 and imports it into preset 3.
 
@@ -208,11 +227,13 @@ python tools/marker_sets.py export 1 antenna.json --port COM10
 python tools/marker_sets.py import 3 antenna.json --port COM10
 ```
 
-Use a new filename for each export. The JSON file lists M1 through M8 in order. Each manual pin has a frequency in Hz, and a null entry means the slot has no manual pin. The file also contains the automatic search type, requested count and excluded slots. Import replaces the destination preset and verifies it by reading it back. Choose **Markers > Sets > Load 3** when you want to apply it to the chart.
+Use a new filename for each export. The JSON file lists M1 through M8 in order. Each manual pin has a frequency in Hz, and a null entry means the slot has no manual pin. The file also contains the automatic search type, requested count and excluded slots. Each set holds up to eight markers. Import replaces the destination preset and verifies it by reading it back. If the Sets page is open, the corresponding Load button becomes available as soon as a valid set is written. Choose **Markers > Sets > Load 3** when you want to apply it to the chart.
 
 ## SWR Analyzer
 
 ![Live 501-point SWR sweep captured on HW3.1](docs/images/swr.png)
+
+This hardware capture spans 50 kHz to 1 GHz. To try the wider experimental range in base14.61, choose **Sweep > Range > Max Range** and recalibrate.
 
 **Mode → SWR Analyzer** measures reflection at **Port 1**. Use it to find the frequency where an antenna presents the best match to 50 Ω. A lower SWR is a closer match. SWR alone cannot tell you how efficiently the antenna radiates.
 
@@ -236,11 +257,11 @@ If Capture is unavailable, let a complete sweep finish on the current range. **S
 
 **Mode → Smith S11** uses the same Port 1 reflection measurement as SWR and shows impedance as **R + jX** in ohms. Use **Sweep** for range, sampling, markers and trace files. There is no SWR scale or reference overlay here.
 
-![Smith chart with M3 at 14.175 MHz, reading 56 ohms and zero reactance](docs/images/smith.png)
+![Smith chart with M3 at 14.175 MHz, reading 55.3 ohms and zero reactance](docs/images/smith.png)
 
 - The centre is **50 + j0 Ω**. The horizontal line represents zero reactance. A crossing can still be a poor match if the resistance is far from 50 Ω.
 - The upper half is inductive, the lower half capacitive. Short is on the left and open on the right.
-- Place a manual marker at the frequency of interest. Here M3 shows 56 Ω with nearly zero reactance. To identify the best match automatically, search for a dip in reflection magnitude.
+- Place a manual marker at the frequency of interest. Here M3 shows 55.3 Ω with nearly zero reactance. To identify the best match automatically, search for a dip in reflection magnitude.
 
 See [Smith orientation](#smith-orientation) for the landscape and portrait layouts, marker table and touch test.
 
@@ -248,7 +269,7 @@ See [Smith orientation](#smith-orientation) for the landscape and portrait layou
 
 **Mode → Transmission S21** sweeps a signal from **Port 1** and measures what arrives at **Port 2**. Use it to check a passive filter, cable or attenuator.
 
-![Simulated filter with a minus 0.44 dB reading at 10 MHz](docs/images/transmission.png)
+![Simulated filter with a minus 0.44 dB reading at 14.175 MHz](docs/images/transmission.png)
 
 1. Set **Sweep → Range** around the passband and choose up to 101 points. Complete the [transmission calibration](#calibration).
 2. Connect Port 1 to the filter input and the filter output to Port 2.
@@ -293,7 +314,7 @@ Both generators start off after selection or restart. Closing a settings menu le
 1. Fit a short test fixture to Port 1. Select **100 kHz**, **1 MHz**, **10 MHz** or enter a custom **Frequency**. Start at 1 MHz if unsure.
 2. Perform [fixture calibration](#fixture-calibration), then connect the component. Keep leads short and in the same position.
 3. Read the large value and its unit. Positive reactance indicates inductive behaviour and negative reactance capacitive behaviour. Check the series resistance, reactance and Q below it. The example shows a 10 µH inductor with 2 Ω series resistance at 1 MHz.
-4. Use **Pause** to hold the reading and **Run** to resume. Check another frequency if the reading is unstable or the apparent component type changes. The displayed decimals do not imply that level of accuracy.
+4. Use **Pause** to hold the reading and **Run** to resume. Check another frequency if the reading is unstable or the apparent component type changes. The display rounds to one decimal place. Read the unit alongside the value, especially when changing test frequency.
 
 ### Fixture calibration
 
@@ -318,13 +339,17 @@ Set the desired sweep range and sampling on the chart before opening the meter. 
 
 ### Date and time on experimental HW3.2 builds
 
-Choose **System > Date/Time** to see the local date and time at menu entry. Reopen the page to refresh it. If the clock is unset, enter both fields.
+![Simulated HW3.2 clock page with Date, Time and Set Clock buttons](docs/images/clock.png)
+
+In SWR Analyzer, choose **System > Date/Time** to see the local date and time at menu entry. Reopen the page to refresh it. If the clock is unset, enter both fields.
 
 1. Choose **Date**, enter eight digits in YYYYMMDD order and press **OK**. For example, 20261213 means 13 December 2026.
 2. Choose **Time**, enter HHMMSS in 24-hour time and press **OK**. For example, 080705 means 08:07:05.
 3. Choose **Set Clock**. Check for **Clock set**. Leaving with **Back** discards uncommitted edits. If the clock cannot be set, check the date and the RTC hardware.
 
 The writable build uses this local clock for new traces and screenshots. Open the drive in your file manager to see each file's modification time. FAT stores seconds in two-second increments without a time zone. Setting the clock leaves earlier files unchanged. A clock without a valid date cannot provide a timestamp.
+
+**USB clock check.** Connect in normal serial mode. Send `info` and look for `target=HW3.2 rtc=write` or `target=HW3.2 rtc=read`. Send `time` to read the local date and time. An unconfigured clock returns `UNSET`. On a writable build, `time 20261213 080705` sets the same example as the steps above. Replace both numbers with the current local date and time. Send `time` again to check the result.
 
 The diagnostic build can display the clock but cannot set it. HW3.1 has no clock menu. See [HW3.2 development notes](HW3.2.md) for USB clock commands and test status.
 
@@ -361,11 +386,22 @@ Safely eject the drive, then switch off and on without pressing a button to retu
 
 After a completed sweep choose **Sweep → Save Trace**. Files go into `FILE` with numbered names. SWR and Smith save complex S11 in 50 Ω Touchstone format, for example `TR0001.S1P`. Transmission saves frequency in Hz and real and imaginary S21 in a CSV file. These files contain measurement data. To preserve the exact appearance of the display, take a screenshot.
 
-**View on the instrument (base14.57).** Choose **Sweep > Load Trace**. In SWR Analyzer or Smith, select an S1P file to view it in the current mode. In Transmission, select a CSV file to see magnitude or phase according to **View**. The list shows five matching files per page. **Next Page** becomes available when there are more files. **Prev Page** returns to the previous five.
+**View a saved measurement**
 
-From base14.59, the preview opens with the saved range and step size. A tilde (~) marks an approximate average step when the span does not divide evenly into whole Hz. Tap the plot to show the blue cursor and read the nearest saved point. **Prev Pt** and **Next Pt** step through individual samples. In base14.60, the vertical grid lines on SWR and Transmission previews show frequency in MHz. In landscape the selected frequency and value appear beside the filename, leaving the full chart height available. In portrait Smith they appear below the step size. Smith shows the magnitude of the reflection coefficient. **Back** returns to the file list. Viewing leaves the live sweep settings, calibration, markers and references intact.
+1. Choose **Sweep > Load Trace**. SWR and Smith list S1P files, so you can view the same reflection measurement in either mode. Transmission lists CSV files. Set **View** to log magnitude or phase before opening the file.
+2. Tap a filename. Each page holds five matching files. A sixth file enables **Next Page**. **Prev Page** returns to the earlier files.
+3. Check **Range** and **Step** below the plot. A tilde (~) marks an approximate average when the span does not divide evenly into whole Hz. The vertical grid lines on SWR and Transmission show frequency in MHz.
 
-![Simulated SWR trace with the first point selected](docs/images/load-trace.png)
+| Choose a file | Check the saved range and spacing |
+| --- | --- |
+| ![S11 file browser with TR0001.S1P and inactive paging controls](docs/images/trace-files.png) | ![Saved sweep from 0.010 to 2700 MHz before selecting a point](docs/images/load-trace.png) |
+
+4. Tap the plot. The blue cursor moves to the nearest saved sample. **Prev Pt** and **Next Pt** step through adjacent samples. In landscape, the reading appears beside the filename. Portrait Smith shows it below the step size. The Smith preview reports the magnitude of the reflection coefficient.
+5. Press **Back** to return to the file list. The live range, calibration, markers and references stay unchanged.
+
+![Selected sample at 5.409980 MHz and SWR 7.35 in the preview header](docs/images/trace-point.png)
+
+In this example the first sample is at 10 kHz. Moving one step of 5,399,980 Hz gives the selected point at 5.409980 MHz. SWR values above 20 are clipped on the preview grid. Select a point to read its value in the header.
 
 The viewer accepts the evenly spaced files produced by **Save Trace**. Other Touchstone and CSV layouts may be rejected. Transmission displays the saved data without subtracting the current zero reference.
 
@@ -404,10 +440,20 @@ python tools/capture_usb.py --port COM10 screen.png
 
 Choose a fresh filename. Wait for **checksum OK** before using the controls. The command reads the current display, saves a PNG on the computer and leaves the instrument’s files and run/pause setting unchanged. A transfer can occupy the instrument for several seconds. Close a numeric editor if the command is waiting. Landscape images are 800 × 480 and portrait images are 480 × 800.
 
+**Repeated USB captures**
+
+For a series of frames, use the tile capture tool. It requests a complete first frame, then transfers changed tiles. The example below takes five frames and writes the last one to the computer.
+
+```sh
+python tools/capture_tiles.py --port COM10 --count 5 --interval 0.5 --output last-frame.png
+```
+
 ### Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
+| Load Trace looks empty | Check the mode and file extension. Open S1P files in SWR or Smith and CSV files in Transmission. Check the `FILE` directory. |
+| File times are missing or incorrect | On HW3.2, check **System > Date/Time** and create a new file. HW3.1 has no RTC menu. |
 | A dip disappeared after changing range | Wait for a full sweep. Check **Type**, **Auto Count**, the new limits and **Show tags**. Zoom in or increase the point count. |
 | A marker will not move | An outlined tag is automatic. Use **Manual → Pin** for that slot first. |
 | The sweep ends earlier than requested | Check **Step** and the mode’s point limit. Set both endpoints again, then use **Points** to preserve the span. |

@@ -4,9 +4,19 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector netw
 
 **Only HW3.1 has been tested.** A separate [experimental HW3.2 target](HW3.2.md) is available for development. The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [New in base14.61](#new-in-base1461) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Screenshots](#screenshots) · [New in base14.61](#new-in-base1461) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
-![SWR Analyzer running a 501-point sweep on a NanoVNA-F HW3.1](docs/images/swr.png)
+## Screenshots
+
+Select any image to see it at full resolution. The first screen is a USB capture of a 50 kHz to 1 GHz sweep on a NanoVNA-F HW3.1 running base14.35. The other screens show the firmware with simulated measurements.
+
+| [SWR Analyzer](MANUAL.md#swr-analyzer) | [Smith chart](MANUAL.md#smith-s11) |
+| --- | --- |
+| ![501-point antenna sweep captured on HW3.1](docs/images/swr.png) | ![Smith chart with a fixed marker at 14.175 MHz](docs/images/smith.png) |
+| **[Transmission](MANUAL.md#transmission-s21)** | **[LCR Meter](MANUAL.md#lcr-meter)** |
+| ![Filter response with a marker at the centre of the passband](docs/images/transmission.png) | ![LCR meter showing a 10.0 microhenry inductor](docs/images/lcr.png) |
+| **[Signal Generator](MANUAL.md#signal-generator)** | **[Sweep Generator](MANUAL.md#sweep-generator)** |
+| ![14 MHz signal generator with output off](docs/images/cw.png) | ![Sweep generator showing range, step time and target duration](docs/images/sweep-source.png) |
 
 ## New in base14.61
 
@@ -19,7 +29,13 @@ These changes cover the [releases since base14.50](https://github.com/danweecc/n
 - **Desktop integration.** USB clients can query `hostscan limits` for the supported sweep range and `info` for the firmware target and clock capabilities.
 - **Experimental DeepVNA 101 HW3.2 support.** The [separate HW3.2 builds](HW3.2.md) support rotary encoder input and clock reading. The writable build adds **System > Date/Time**, USB clock setting and timestamps for saved traces and screenshots. Only HW3.1 has been tested on a physical instrument.
 
-![Saved SWR trace preview with frequency ticks, range and step size, using simulated data](docs/images/load-trace.png)
+| [Marker readings on the plot](MANUAL.md#markers) | [Saved trace viewer](MANUAL.md#save-and-retrieve-trace-data) |
+| --- | --- |
+| ![Eight colour-coded marker readings over the SWR curve](docs/images/marker-info.png) | ![Saved SWR trace with frequency ticks, range and step size](docs/images/load-trace.png) |
+| **[Style controls](MANUAL.md#style-menu)** | **[HW3.2 date and time](MANUAL.md#date-and-time-on-experimental-hw32-builds)** |
+| ![SWR Style menu with Ham Bands and Marker Info](docs/images/style-swr.png) | ![Simulated HW3.2 clock editor with Date, Time and Set Clock](docs/images/clock.png) |
+
+The [manual](MANUAL.md) also shows [all four themes](MANUAL.md#themes), [portrait Smith](MANUAL.md#smith-orientation) and [linear versus smoothed traces](MANUAL.md#linear-vs-sinc-and-smooth).
 
 ## What you can do
 
