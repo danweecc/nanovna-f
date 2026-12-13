@@ -20,7 +20,7 @@ def cache():
     return [fw.read_symbol('meter_cache')[i:i+28].split(b'\0')[0].decode() for i in range(0,140,28)]
 def distorted(g):
     # A non-ideal tracking gain, directivity and source match.
-    return .02+.01j+1.2*g/(1+.12*g)
+    return .02+.01j+.72*g/(1+.14*g)
 now=10000
 calls=[]
 source=lambda hz:gamma(2+1j*math.tau*hz*10e-6)

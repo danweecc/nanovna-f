@@ -185,8 +185,30 @@ int main(void)
   MX_DMA_Init();
   MX_FSMC_Init();
   MX_I2S2_Init();
+#ifdef NANOVNA_HW32
+  /* PA10 is serial RX. Keep TIM4's 1 ms timebase, using only channel 1
+   * for the remapped tone output. PA2 remains the backlight PWM. */
+  __HAL_RCC_TIM2_CLK_ENABLE();
+  TIM2->PSC=71;
+  TIM2->ARR=1999;
+  TIM2->CCMR2=TIM_OCMODE_PWM1|TIM_CCMR2_OC3PE;
+  TIM2->EGR=TIM_EGR_UG;
+  GPIO_InitTypeDef pwm={.Pin=LED_PWM_Pin,.Mode=GPIO_MODE_AF_PP,.Speed=GPIO_SPEED_FREQ_LOW};
+  HAL_GPIO_Init(LED_PWM_GPIO_Port,&pwm);
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+  __HAL_AFIO_REMAP_TIM4_ENABLE();
+  TIM4->CCMR1=TIM_OCMODE_PWM1;
+  TIM4->CCR1=0;
+  TIM4->CCER|=TIM_CCER_CC1E;
+  pwm.Pin=GPIO_PIN_12;
+  HAL_GPIO_Init(GPIOD,&pwm);
+#endif
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_RCC_BKP_CLK_ENABLE();
+#else
   MX_TIM1_Init();
   MX_TIM2_Init();
+#endif
   MX_ADC2_Init();
   MX_ADC1_Init();
   /* USER CODE BEGIN 2 */
@@ -520,9 +542,11 @@ static void MX_DMA_Init(void)
   /* DMA1_Channel4_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA1_Channel4_IRQn, 5, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel4_IRQn);
+#ifndef NANOVNA_HW32
   /* DMA1_Channel6_IRQn interrupt configuration */
   HAL_NVIC_SetPriority(DMA1_Channel6_IRQn, 5, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel6_IRQn);
+#endif
 
 }
 
@@ -575,7 +599,15 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
 
   /*Configure GPIO pins : K_UP_Pin K_PUSH_Pin K_DOWN_Pin */
+#ifdef NANOVNA_HW32
+  GPIO_InitStruct.Pin = K_UP_Pin|K_DOWN_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+  GPIO_InitStruct.Pin = K_PUSH_Pin;
+#else
   GPIO_InitStruct.Pin = K_UP_Pin|K_PUSH_Pin|K_DOWN_Pin;
+#endif
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);

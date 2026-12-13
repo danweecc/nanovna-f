@@ -29,7 +29,12 @@ extern const MWCFONT font_12x24;
 extern int8_t welcom_8bit[];
 
 #ifdef NANOVNA_DEVELOPMENT_BUILD
-#define APP_VERSION  "0.2.0-base14.50"
+#ifdef NANOVNA_HW32
+#include "clock32.h"
+#define APP_VERSION "0.2.0-base14.61-hw32"
+#else
+#define APP_VERSION  "0.2.0-base14.61"
+#endif
 #else
 #define APP_VERSION  "v0.0.4"
 #endif
@@ -48,9 +53,10 @@ extern int8_t welcom_8bit[];
 #endif
 
 
-#define START_MIN    50000
+#define START_MIN    10000u
 #define BASE_MAX     270000000
-#define STOP_MAX     1000000000
+#define LCR_MAX      1000000000u /* Session bit 31 records whether the meter is open. */
+#define STOP_MAX     2700000000u
 
 #define M_PI        3.14159265358979323846
 
@@ -110,7 +116,7 @@ enum {
   ST_START, ST_STOP, ST_CENTER, ST_SPAN, ST_CW
 };
 
-void set_sweep_frequency(int type, int frequency);
+void set_sweep_frequency(int type, uint32_t frequency);
 uint32_t get_sweep_frequency(int type);
 
 double my_atof(const char *p);
@@ -144,8 +150,8 @@ void dsp_process(int16_t *src, size_t len);
 void reset_dsp_accumerator(void);
 void calculate_gamma(float *gamma);
 
-int si5351_set_frequency_with_offset(int freq, int offset, uint8_t drive_strength);
-int si5351_set_frequency_with_offset_expand(int freq, int offset, uint8_t drive_strength);
+void si5351_set_frequency_with_offset_expand(uint32_t freq, int offset);
+unsigned parse_hz(const char *s);
 
 /*
  * tlv320aic3204.c
@@ -386,8 +392,8 @@ void nt35510_drawstring_5x7(const char *str, int x, int y, uint16_t fg, uint16_t
 
 typedef struct {
   int32_t magic;
-  int32_t _frequency0; // start or center
-  int32_t _frequency1; // stop or span
+  uint32_t _frequency0; // start or center
+  uint32_t _frequency1; // stop or span
   int16_t _sweep_points; // 扫描点数
   uint16_t _cal_status;  // 校准状态
 

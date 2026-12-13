@@ -19,7 +19,10 @@ def main():
     parser.add_argument("--toolchain", type=Path, help="directory containing arm-none-eabi-gcc")
     parser.add_argument("--output", type=Path, default=ROOT / "build")
     parser.add_argument("--read-only-storage", action="store_true", help="disable configuration/calibration writes for diagnostics")
+    parser.add_argument("--hw32", action="store_true", help="experimental DeepVNA 101 HW3.2 target")
     args = parser.parse_args()
+    if args.hw32 and args.output == ROOT / "build":
+        args.output /= "hw32"
     sdk = args.sdk.resolve(strict=True)
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -41,6 +44,8 @@ def main():
     includes.append(sdk / "Drivers/CMSIS/DSP/Include")
     defines = [f"-D{value}" for value in options.findtext("Define").split(",") if value != "__CC_ARM"]
     defines.append("-DNANOVNA_DEVELOPMENT_BUILD")
+    if args.hw32:
+        defines.append("-DNANOVNA_HW32")
     if args.read_only_storage:
         defines.append("-DNANOVNA_CAL_STORAGE_READONLY")
     cpu = ["-mcpu=cortex-m3", "-mthumb", "-mfp16-format=ieee"]
@@ -100,7 +105,7 @@ def main():
          f"-T{ROOT / 'tools/nanovna-f.ld'}", "-Wl,--gc-sections",
          # Preserve the plot test entry points and their public calling conventions.
          f"-Wl,-Map={out / 'nanovna-f.map'}", *objects, "-u", "draw_cell", "-u", "trace_value",
-         "-u", "_printf_float", "-lm", "-o", str(elf)])
+         "-Wl,--wrap=_dtoa_r", "-u", "_printf_float", "-lm", "-o", str(elf)])
     # Fail closed if a toolchain change drops an interrupt override.
     symbols = {line.split()[-1] for line in run([tool("nm"), "--defined-only", str(elf)]).splitlines()
                if " T " in line}
@@ -108,6 +113,9 @@ def main():
                 "HAL_TIM_PeriodElapsedCallback", "HAL_TIM_PWM_PulseFinishedCallback", "HAL_InitTick",
                 "EXTI9_5_IRQHandler", "DMA1_Channel4_IRQHandler", "USB_LP_CAN1_RX0_IRQHandler",
                 "SysTick_Handler", "TIM4_IRQHandler"}
+    if args.hw32:
+        # TIM4 channel 1 needs no tone DMA callback.
+        required.remove("HAL_TIM_PWM_PulseFinishedCallback")
     if required - symbols:
         raise RuntimeError(f"Missing hardware handlers: {sorted(required - symbols)}")
     run([objcopy, "-O", "binary", str(elf), str(image)])

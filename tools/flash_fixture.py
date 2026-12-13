@@ -6,6 +6,13 @@ from test_storage import Firmware
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_PC
 
 fw = Firmware(sys.argv[1])
+if 'clock32_read' in fw.symbols:
+    for addr in (0x40002000,0x40006000,0x40021000):
+        fw.cpu.mem_map(addr,4096)
+    for addr,value in [(0x40021020,0x8103),(0x40002804,0x28),(0x4000281c,3661),
+                       (0x40006c04,0x32f2),(0x40006c08,26),(0x40006c0c,12),(0x40006c10,13)]:
+        fw.cpu.mem_write(addr,struct.pack('<I',value))
+
 disk = bytearray(Path(sys.argv[2]).read_bytes())
 rows = []
 reg = fw.cpu.reg_read

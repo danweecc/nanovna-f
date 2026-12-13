@@ -300,15 +300,21 @@ si5351_setupMultisynth(uint8_t     output,
     
 =======================================
 */
-static uint32_t gcd(uint32_t x, uint32_t y)
+/* Last continued-fraction convergent that fits the Si5351 20-bit
+ * denominator, as in 1.0.5. Dropping low bits biases the high harmonics. */
+static void reduce_ratio(unsigned *num, unsigned *den)
 {
-  uint32_t z;
-  while (y != 0) {
-    z = x % y;
-    x = y;
-    y = z;
+  unsigned n=*num,d=*den;
+  if(d < (1u<<20))return;
+  unsigned p=1,q=0,prev_p=0,prev_q=1;
+  while(d){
+    unsigned a=n/d, r=n%d, next=a*q+prev_q;
+    if(next >= (1u<<20))break;
+    prev_q=q; q=next;
+    next=a*p+prev_p; prev_p=p; p=next;
+    n=d; d=r;
   }
-  return x;
+  *num=p; *den=q;
 }
 
 #define XTALFREQ 26000000L
@@ -325,330 +331,83 @@ si5351_set_frequency_fixedpll(int channel, int pll, int pllfreq, int freq,
                               uint32_t rdiv, uint8_t drive_strength)
 {
   int32_t div = pllfreq / freq; // range: 8 ~ 1800
-  int32_t num = pllfreq - freq * div;
-  int32_t denom = freq;
-  // int32_t k = freq / (1<<20) + 1;
-  int32_t k = gcd(num, denom);
-  num /= k;
-  denom /= k;
-  while (denom >= (1<<20)) {
-    num >>= 1;
-    denom >>= 1;
-  }
-  // div = a, num 分子, denom 分母
+  unsigned num=pllfreq-freq*div, denom=freq;
+  reduce_ratio(&num,&denom);
   si5351_setupMultisynth(channel, pll, div, num, denom, rdiv, drive_strength);
 }
 
-/*
-=======================================
-    si5351 配置输出频率，分频不变
-=======================================
-*/
-void
-si5351_set_frequency_fixeddiv(int channel, int pll, int freq, int div,
-                              uint8_t     drive_strength)
-{
-  int32_t pllfreq = freq * div;
-  int32_t multi = pllfreq / XTALFREQ;
-  int32_t num = pllfreq - multi * XTALFREQ;
-  int32_t denom = XTALFREQ;
-  int32_t k = gcd(num, denom);
-  num /= k;
-  denom /= k;
-  while (denom >= (1<<20)) {
-    num >>= 1;
-    denom >>= 1;
-  }
-  si5351_setupPLL(pll, multi, num, denom);
-  si5351_setupMultisynth(channel, pll, div, 0, 1, SI5351_R_DIV_1, drive_strength);
-}
-
-/* 
- * 1~100MHz fixed PLL 900MHz, fractional divider
- * 100~150MHz fractional PLL 600-900MHz, fixed divider 6
- * 150~BASE_MAX fractional PLL (150-BASE_MAX)*4, fixed divider 4
- */
-void
-si5351_set_frequency(int channel, int freq, uint8_t drive_strength)
-{
-  if (freq <= 100000000) {
-    si5351_setupPLL(SI5351_PLL_B, 32, 0, 1);
-    si5351_set_frequency_fixedpll(channel, SI5351_PLL_B, PLLFREQ, freq, SI5351_R_DIV_1, drive_strength);
-  } else if (freq < 150000000) {
-    si5351_set_frequency_fixeddiv(channel, SI5351_PLL_B, freq, 6, drive_strength);
-  } else {
-    si5351_set_frequency_fixeddiv(channel, SI5351_PLL_B, freq, 4, drive_strength);
-  }
-}
-
-int current_band = -1;
-int current_band_c0 = -1;
-int current_band_c1 = -1;
-
-/*
- * configure output as follows:
- * CLK0: frequency + offset
- * CLK1: frequency
- * CLK2: fixed 8MHz
- */
 #define CLK2_FREQUENCY 8000000L
-int
-si5351_set_frequency_with_offset(int freq, int offset, uint8_t drive_strength)
+
+/* HW3.1 v1.0.5 default 280 MHz crossover. Limits are inclusive.
+ * CLK1 excites the DUT, CLK0 supplies the offset LO. Equal gain on both
+ * codec inputs, in half-dB steps. Keep the DSP's configured IF. */
+typedef struct {
+  uint32_t last;
+  uint16_t quantum;
+  uint8_t tx, lo, tx_div, lo_div, gain, lo_drive;
+} rf_band_t;
+
+static const rf_band_t bands[] = {
+  { 100000000,  1, 1, 1,0,0, 0,3}, /* fixed 832 MHz PLL */
+  { 130000000,  1, 1, 1,8,8, 0,3},
+  { 180000000,  1, 1, 1,6,6, 0,3},
+  { 280000000,  1, 1, 1,4,4, 0,3},
+  { 460000000,  1, 3, 5,6,8,40,2},
+  { 600000000,  1, 3, 5,4,6,40,2},
+  { 840000000,  1, 3, 5,4,6,50,2},
+  {1200000000,  1, 5, 7,4,6,70,3},
+  {1400000000,  1, 5, 7,4,4,70,3},
+  {1960000000,252, 7, 9,4,4,85,3},
+  {2520000000u,396,9,11,4,4,90,3},
+  {STOP_MAX,   528,11,12,4,4,95,3}
+};
+
+/* Divide only after multiplication so the harmonic preserves the IF. */
+static uint32_t harmonic_pll(unsigned ch, uint32_t hz, unsigned harmonic,
+                             unsigned div, unsigned drive)
 {
-  int band;
-  int delay = 5;
-  uint32_t ofreq = freq + offset;
-  uint32_t rdiv = SI5351_R_DIV_1;
-  if (freq <= 100000000) {  // [50k,100M]
-    band = 0;
-  } else if (freq < 150000000) {  // (100M,150M)
-    band = 1;
-  } else {
-    band = 2;  // [150M,BASE_MAX]
-  }
-  if (freq <= 500000) {
-    rdiv = SI5351_R_DIV_64;
-  } else if (freq <= 4000000) {  // 4M
-    rdiv = SI5351_R_DIV_8;
-  }
-
-#if 1
-  if (current_band != band)
-    si5351_disable_output();
-#endif
-
-  switch (band) {
-  case 0:
-  // fractional divider mode. only PLL A is used.
-  if (current_band == 1 || current_band == 2)
-    si5351_setupPLL(SI5351_PLL_A, 32, 0, 1);
-  // Set PLL twice on changing from band 2
-  if (current_band == 2) 
-    si5351_setupPLL(SI5351_PLL_A, 32, 0, 1);
-
-  if (rdiv == SI5351_R_DIV_8) {
-    freq *= 8;
-    ofreq *= 8;
-  } else if (rdiv == SI5351_R_DIV_64) {
-    freq *= 64;
-    ofreq *= 64;
-  }
-
-  si5351_set_frequency_fixedpll(0, SI5351_PLL_A, PLLFREQ, ofreq,
-                                rdiv, SI5351_CLK_DRIVE_STRENGTH_2MA);
-  si5351_set_frequency_fixedpll(1, SI5351_PLL_A, PLLFREQ, freq,
-                                rdiv, drive_strength);
-  //if (current_band != 0)
-  si5351_set_frequency_fixedpll(2, SI5351_PLL_A, PLLFREQ, CLK2_FREQUENCY,
-                                SI5351_R_DIV_1, SI5351_CLK_DRIVE_STRENGTH_2MA);
-  break;
-
-  case 1:
-  // Set PLL twice on changing from band 2
-  if (current_band == 2) {
-    si5351_set_frequency_fixeddiv(0, SI5351_PLL_A, freq + offset, 6,
-                                SI5351_CLK_DRIVE_STRENGTH_2MA);
-    si5351_set_frequency_fixeddiv(1, SI5351_PLL_B, freq, 6, drive_strength);
-  }
-
-  // div by 6 mode. both PLL A and B are dedicated for CLK0, CLK1
-  si5351_set_frequency_fixeddiv(0, SI5351_PLL_A, freq + offset, 6,
-                                SI5351_CLK_DRIVE_STRENGTH_2MA);
-  si5351_set_frequency_fixeddiv(1, SI5351_PLL_B, freq, 6, drive_strength);
-  si5351_set_frequency_fixedpll(2, SI5351_PLL_B, freq * 6, CLK2_FREQUENCY,
-                                SI5351_R_DIV_1, SI5351_CLK_DRIVE_STRENGTH_2MA);
-  break;
-
-  case 2:
-  // div by 4 mode. both PLL A and B are dedicated for CLK0, CLK1
-  si5351_set_frequency_fixeddiv(1, SI5351_PLL_B, freq, 4, drive_strength);
-  si5351_set_frequency_fixedpll(2, SI5351_PLL_B, freq * 4, CLK2_FREQUENCY,
-                                SI5351_R_DIV_1, SI5351_CLK_DRIVE_STRENGTH_2MA);
-  si5351_set_frequency_fixeddiv(0, SI5351_PLL_A, freq + offset, 4,
-                                SI5351_CLK_DRIVE_STRENGTH_2MA);
-  break;
-  }
-
-  if (current_band != band) {
-    si5351_reset_pll();
-#if 1
-    si5351_enable_output();
-#endif
-    delay += 0;
-    osDelay(30);
-  }
-
-  current_band = band;
-  return delay;
+  uint64_t product=(uint64_t)hz*div;
+  unsigned den=XTALFREQ*harmonic;
+  unsigned mult=product/den, rem=product%den;
+  reduce_ratio(&rem,&den);
+  unsigned pll=ch?SI5351_PLL_B:SI5351_PLL_A;
+  si5351_setupPLL(pll,mult,rem,den);
+  si5351_setupMultisynth(ch,pll,div,0,1,SI5351_R_DIV_1,drive);
+  return product/harmonic;
 }
 
-/*
- * configure output as follows:
- * CLK0: frequency + offset          参考/本振
- * CLK1: frequency                   发射
- * CLK2: fixed 8MHz
- * 扩展量程：
- * CLK0=(60+0.005/5, 180+0.005/5]    参考/本振
- * CLK1=(100, BASE_MAX]              发射
- */
-#define CLK2_FREQUENCY 8000000L
-int
-si5351_set_frequency_with_offset_expand(int freq, int offset, uint8_t drive_strength)
+void si5351_set_frequency_with_offset_expand(uint32_t freq, int offset)
 {
-  int band_c0, band_c1;
-  int delay = 5;
-  uint32_t rdiv = SI5351_R_DIV_1;
-
-  uint32_t freq_c0 = freq + offset;
-  uint32_t freq_c1 = freq;
-
-  if (freq_c1 <= 500000) {  // 500K
-    rdiv = SI5351_R_DIV_64;
-  } else if (freq_c1 <= 4000000) {  // 4M
-    rdiv = SI5351_R_DIV_8;
-  }
-
-  if (freq_c1 > BASE_MAX)
-  {
-    if (freq_c1 <= BASE_MAX*3) {
-      freq_c0 = freq_c0/5;    // CLK0=参考/本振
-      freq_c1 = freq_c1/3;    // CLK1=发射
-    } else {
-      freq_c0 = freq_c0/7;    // CLK0=参考/本振
-      freq_c1 = freq_c1/5;    // CLK1=发射
-    }
-  }
-
-  // CLK0: frequency + offset          参考/本振
-  if (freq_c0 <= 100000000) {  // [50k,100M]
-    band_c0 = 0;
-  } else if (freq_c0 < 150000000) {  // (100M,150M)
-    band_c0 = 1;
-  } else {  // [150M,BASE_MAX]
-    band_c0 = 2;
-  }
-
-  // CLK1: frequency                   发射
-  if (freq_c1 <= 100000000) {  // [50k,100M]
-    band_c1 = 0;
-    band_c0 = 0;
-  } else if (freq_c1 < 150000000) {  // (100M,150M)
-    band_c1 = 1;
-  } else {  // [150M,BASE_MAX]
-    band_c1 = 2;
-  }
-
-#if 1
-  if ((current_band_c0 != band_c0) || (current_band_c1 != band_c1)) {
-    divider_valid = control_valid = 0;
+  static const rf_band_t *previous;
+  if(offset<=-10000 || offset>100000)offset=5000;
+  const rf_band_t *b=bands;
+  while(freq>b->last && b->last<STOP_MAX)++b;
+  freq-=freq%b->quantum;
+  if(previous!=b){
+    divider_valid=control_valid=0;
     si5351_disable_output();
   }
-#endif
-
-  switch (band_c0) {
-  case 0:  // [50k,100M]  DIV range: 8.32~
-  {
-    // fractional divider mode.    MAX=832/8=104MHz
-    if (current_band_c0 == 1 || current_band_c0 == 2)
-      si5351_setupPLL(SI5351_PLL_A, 32, 0, 1);  // PLLA=832M
-    if (current_band_c0 == 2) 
-      si5351_setupPLL(SI5351_PLL_A, 32, 0, 1);
-
-    if (rdiv == SI5351_R_DIV_8) {
-      freq_c0 *= 8;
-    } else if (rdiv == SI5351_R_DIV_64) {
-      freq_c0 *= 64;
+  if(!b->tx_div){
+    unsigned shift=freq<=500000?6:freq<=4000000?3:0;
+    if(previous!=b){
+      si5351_setupPLL(SI5351_PLL_A,32,0,1);
+      si5351_setupPLL(SI5351_PLL_B,32,0,1);
+      si5351_set_frequency_fixedpll(2,SI5351_PLL_B,PLLFREQ,CLK2_FREQUENCY,0,0);
     }
-    if (rdiv == SI5351_R_DIV_8) {
-      freq_c1 *= 8;
-    } else if (rdiv == SI5351_R_DIV_64) {
-      freq_c1 *= 64;
-    }
-
-    // PLLFREQ = 832M
-    si5351_set_frequency_fixedpll(0, SI5351_PLL_A, PLLFREQ, freq_c0,
-                                  rdiv, drive_strength);  // 参考/本振
-    si5351_set_frequency_fixedpll(1, SI5351_PLL_A, PLLFREQ, freq_c1,
-                                  rdiv, drive_strength);
+    si5351_set_frequency_fixedpll(0,SI5351_PLL_A,PLLFREQ,(freq+offset)<<shift,shift<<4,3);
+    si5351_set_frequency_fixedpll(1,SI5351_PLL_A,PLLFREQ,freq<<shift,shift<<4,3);
+  }else{
+    harmonic_pll(0,freq+offset,b->lo,b->lo_div,b->lo_drive);
+    unsigned clock=harmonic_pll(1,freq,b->tx,b->tx_div,3);
+    si5351_set_frequency_fixedpll(2,SI5351_PLL_B,clock,CLK2_FREQUENCY,0,0);
   }
-  break;
-
-  case 1:  // (100M,150M)  PLL range: 600-900M PLL=23.08~34.62
-  {
-    // Set PLL twice on changing from band 2
-    if (current_band_c0 == 2) {
-      si5351_set_frequency_fixeddiv(0, SI5351_PLL_A, freq_c0, 6, drive_strength);
-  }
-
-    // div by 6 mode.
-    si5351_set_frequency_fixeddiv(0, SI5351_PLL_A, freq_c0, 6, drive_strength);
-  }
-  break;
-
-  case 2:  // [150M,BASE_MAX] PLL range: [150M,BASE_MAX]*4 PLL=23.08~46.15
-  {
-    // div by 4 mode.
-    si5351_set_frequency_fixeddiv(0, SI5351_PLL_A, freq_c0, 4, drive_strength);
-  }
-  break;
-  }
-
-  switch (band_c1) {
-  case 0:  // [50k,100M]  DIV range: 8.32~
-  {
-    /*
-    // fractional divider mode.    MAX=832/8=104MHz
-    if (current_band_c1 == 1 || current_band_c1 == 2)
-        si5351_setupPLL(SI5351_PLL_B, 32, 0, 1);  // PLLA=832M
-    if (current_band_c1 == 2) 
-        si5351_setupPLL(SI5351_PLL_B, 32, 0, 1);
-
-    if (rdiv == SI5351_R_DIV_8) {
-        freq_c1 *= 8;
-    } else if (rdiv == SI5351_R_DIV_64) {
-        freq_c1 *= 64;
-    }
-    // PLLFREQ = 832M
-    si5351_set_frequency_fixedpll(1, SI5351_PLL_B, PLLFREQ, freq_c1, rdiv, drive_strength);  // 发射
-    si5351_set_frequency_fixedpll(2, SI5351_PLL_B, PLLFREQ, CLK2_FREQUENCY,
-                                  SI5351_R_DIV_1, SI5351_CLK_DRIVE_STRENGTH_2MA);
-    */
-  }
-  break;
-
-  case 1:  // (100M,150M)  PLL range: 600-900M PLL=23.08~34.62
-  {
-    // Set PLL twice on changing from band 2
-    if (current_band_c1 == 2) {
-        si5351_set_frequency_fixeddiv(1, SI5351_PLL_B, freq_c1, 6, drive_strength);
-  }
-
-    // div by 6 mode.
-    si5351_set_frequency_fixeddiv(1, SI5351_PLL_B, freq_c1, 6, drive_strength);
-    si5351_set_frequency_fixedpll(2, SI5351_PLL_B, freq_c1 * 6, CLK2_FREQUENCY,
-                                  SI5351_R_DIV_1, SI5351_CLK_DRIVE_STRENGTH_2MA);
-  }
-  break;
-
-  case 2:  // [150M,BASE_MAX] PLL range: [150M,BASE_MAX]*4 PLL=23.08~46.15
-  {
-    // div by 4 mode.
-    si5351_set_frequency_fixeddiv(1, SI5351_PLL_B, freq_c1, 4, drive_strength);
-    si5351_set_frequency_fixedpll(2, SI5351_PLL_B, freq_c1 * 4, CLK2_FREQUENCY,
-                                  SI5351_R_DIV_1, SI5351_CLK_DRIVE_STRENGTH_2MA);
-  }
-  break;
-  }
-
-  if ((current_band_c0 != band_c0) || (current_band_c1 != band_c1)) {
+  if(previous!=b){
+    previous=b;
     si5351_reset_pll();
-#if 1
     si5351_enable_output();
-#endif
-    delay += 0;
     if (rf_pll_wait_ms == RF_POLL_LOCK) {
       uint32_t start = HAL_GetTick();
-      uint8_t mask = band_c1 ? 0xe0 : 0xa0; /* SYS_INIT and active PLLs */
+      uint8_t mask = b->tx_div ? 0xe0 : 0xa0; /* SYS_INIT and active PLLs */
       int clear_reads = 0;
       ++rf_lock_checks;
       while (HAL_GetTick() - start < 40) {
@@ -664,7 +423,5 @@ si5351_set_frequency_with_offset_expand(int freq, int offset, uint8_t drive_stre
     } else if (rf_pll_wait_ms) osDelay(rf_pll_wait_ms);
   }
 
-  current_band_c0 = band_c0;
-  current_band_c1 = band_c1;
-  return delay;
+  tlv320aic3204_set_gain(b->gain,b->gain);
 }

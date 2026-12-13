@@ -48,7 +48,7 @@ int area_height = HEIGHT;
 void update_grid(void)
 {
   int32_t gdigit = 100000000; // 100M
-  int32_t fstart, fspan;
+  uint32_t fstart, fspan;
   int32_t grid;
   if (frequency1 > 0) {
     fstart = frequency0;

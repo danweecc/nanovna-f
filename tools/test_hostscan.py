@@ -74,6 +74,7 @@ def command(name, *args):
 
 
 tuned.clear()
+assert command("hostscan", "limits") == ["limits 1 10000 2700000000"] and not tuned
 assert command("hostscan", "s11") == ["s11 1"] and not tuned
 assert command("hostscan", "s11", 50000) == ["50000 3f800001 80000000"]
 tuned.clear()
@@ -84,14 +85,20 @@ assert tuned == grid and fw.read_symbol("current_props") == fw.initial_props
 assert command("hostscan", "s11", 50000, 1000000000, 65) == ["Invalid grid or mode"]
 print("ARM S11-only probe, channel selection, point and batch passed")
 
+tuned.clear()
+assert command("hostscan","s11",2147483647,2700000000,3) == [
+    f"{hz} 3f800001 80000000" for hz in (2147483647,2423741823,2700000000)]
+assert tuned == [2147483647,2423741823,2700000000]
+
 # Saver uses the same three read commands for every segment.
 fw.set_field("antenna_dense_count", 0, "<H", 501)
 for n, running in [(11, 0), (51, 1), (101, 1)]:
     fw.set_field("sweep_enabled", 0, "B", running)
-    lo, hi = 50000, 999999999
+    lo, hi = (10000, 2700000000) if n == 101 else (50000, 999999999)
     grid = [lo + (hi-lo)*i//(n-1) for i in range(n)]
     tuned.clear()
     assert not command("scan", lo, hi, n)
+    assert command("hostscan","limits") == ["limits 1 10000 2700000000"]
     assert tuned == grid
     assert list(map(int, command("frequencies"))) == grid
     for channel, bits in enumerate([(0x3f800001, 0x80000000), (0x3e9abcde, 0xbebfffff)]):
@@ -110,7 +117,7 @@ for n, running in [(11, 0), (51, 1), (101, 1)]:
 assert not command("scan", 50000, 51000, 11)
 fw.set_field("uwTick", 0, "<I", 10001)
 assert command("data", 1) == ["S11 only"]
-for args in [(50000, 51000, 102), (49999, 51000, 11), (50000, 1000000001, 11),
+for args in [(50000, 51000, 102), (9999, 51000, 11), (50000, 2700000001, 11),
              (50000, 50009, 11), (51000, 50000, 11), (50000, 51000, 1)]:
     tuned.clear()
     assert command("scan", *args) == ["Invalid grid or mode"] and not tuned

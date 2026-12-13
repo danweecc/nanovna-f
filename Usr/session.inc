@@ -72,7 +72,7 @@ static uint32_t session_pack(session_t *p)
   p->excluded_slots=excluded_auto_slots;
   p->kind=antenna_auto_kind; p->count=antenna_auto_count;
   p->sinc=antenna_sinc; p->thin=antenna_thin; p->scale=antenna_scale | (zero_modes<<1);
-  p->tags=antenna_tags_hidden | (smith_portrait<<1) | (highlight_ham<<2); p->smith=smith_value_format | (instrument_mode<<4); p->delta=marker_delta;
+  p->tags=antenna_tags_hidden | (smith_portrait<<1) | (highlight_ham<<2) | (marker_table<<4); p->smith=smith_value_format | (instrument_mode<<4); p->delta=marker_delta;
   p->track=marker_tracking; p->minimum=search_minimum; p->interpolate=cal_auto_interpolate;
   marker_t *bank;
   if(p->dense){
@@ -153,6 +153,7 @@ static int session_apply(const session_t *p)
   antenna_sinc=p->sinc; antenna_thin=p->thin; antenna_scale=p->scale&1; zero_modes=(p->scale>>1)&1; antenna_tags_hidden=p->tags&1; smith_portrait=(p->tags>>1)&1;
   /* Older sessions stored the two highlight switches in bits 2 and 3. */
   highlight_ham=(p->tags & 0x0c)!=0;
+  marker_table=(p->tags>>4)&1;
   smith_value_format=p->smith&15; marker_delta=p->delta; marker_tracking=p->track;
   search_minimum=p->minimum; cal_auto_interpolate=p->interpolate;
   auto_mask=0;excluded_auto_slots=p->excluded_slots;
@@ -209,6 +210,11 @@ static int preset_number(const char *s,unsigned limit,unsigned *out)
   }while(*++s);
   *out=n;
   return 1;
+}
+unsigned parse_hz(const char *s)
+{
+  unsigned hz;
+  return preset_number(s,UINT32_MAX,&hz)?hz:UINT32_MAX;
 }
 void marker_set_usb(int argc,const char *argv[])
 {

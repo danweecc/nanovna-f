@@ -72,7 +72,7 @@ static SemaphoreHandle_t mutex = NULL;
 #define chMtxUnlock(a)  osRecursiveMutexRelease(mutex)
 
 int32_t frequency_offset = 5000;
-int32_t frequency = 10000000;
+uint32_t frequency = 0;
 uint8_t drive_strength = SI5351_CLK_DRIVE_STRENGTH_2MA;
 int8_t frequency_updated = FALSE;
 int8_t sweep_enabled = TRUE;
@@ -215,19 +215,12 @@ static const CLI_Command_Definition_t x_cmd_reset = {
     设置频率
 =======================================
 */
-int set_frequency(int freq)
+void set_frequency(uint32_t freq)
 {
-  int delay = 0;
-  if (frequency != freq) {
-    if (freq <= BASE_MAX) {
-      drive_strength = SI5351_CLK_DRIVE_STRENGTH_2MA;
-    } else {
-      drive_strength = SI5351_CLK_DRIVE_STRENGTH_8MA;
-    }
-    delay = si5351_set_frequency_with_offset_expand(freq, frequency_offset, drive_strength);
+  if (freq>=START_MIN && freq<=STOP_MAX && frequency != freq) {
+    si5351_set_frequency_with_offset_expand(freq, frequency_offset);
     frequency = freq;
   }
-  return delay;
 }
 
 /* Mute the generator before changing hands. Keep the output mask off
@@ -251,8 +244,10 @@ static void cmd_offset(BaseSequentialStream *chp, int argc, char *argv[])
     chprintf(chp, "usage: offset {frequency offset(Hz)}\r\n");
     return;
   }
-  frequency_offset = atoi(argv[0]);
-  set_frequency(frequency);
+  int offset=atoi(argv[0]);
+  if(offset<=-10000 || offset>100000)return;
+  frequency_offset=offset;
+  unsigned hz=frequency; frequency=0; set_frequency(hz);
 }
 static const CLI_Command_Definition_t x_cmd_offset = {
 "offset", "usage: offset {frequency offset(Hz)}\r\n", (shellcmd_t)cmd_offset, -1};
@@ -264,14 +259,15 @@ static const CLI_Command_Definition_t x_cmd_offset = {
 */
 static void cmd_freq(BaseSequentialStream *chp, int argc, char *argv[])
 {
-  int freq;
+  unsigned freq;
   if (argc != 1) {
     chprintf(chp, "usage: freq {frequency(Hz)}\r\n");
     return;
   }
+  freq=parse_hz(argv[0]);
+  if(freq<START_MIN || freq>STOP_MAX)return;
   usb_set_sweep(FALSE);
   chMtxLock(&mutex);
-  freq = atoi(argv[0]);
   set_frequency(freq);
   chMtxUnlock(&mutex);
 }
@@ -304,6 +300,17 @@ static void cmd_time(BaseSequentialStream *chp, int argc, char *argv[])
 {
   (void)argc;
   (void)argv;
+#ifdef NANOVNA_HW32
+  clock32_t v;
+  chMtxLock(&mutex);
+  int ok=!argc || (argc==2 && strlen(argv[0])==8 && strlen(argv[1])==6 &&
+                   clock32_set(parse_hz(argv[0]),parse_hz(argv[1])));
+  int valid=clock32_read(&v);
+  chMtxUnlock(&mutex);
+  if(!ok)console_printf("ERR time\r\n");
+  else if(valid)console_printf("%08u %06u\r\n",v.date,v.time);
+  else console_printf("UNSET\r\n");
+#endif
   // get time
   // chprintf(chp, "%d/%d/%d %d\r\n", timespec.year+1980, timespec.month, timespec.day, timespec.millisecond);
 }
@@ -745,7 +752,7 @@ __attribute__((noipa)) void init_measurement_defaults(void)
   };
   current_props.magic=CONFIG_MAGIC;
   current_props._frequency0=50000;
-  current_props._frequency1=STOP_MAX;
+  current_props._frequency1=1000000000u;
   current_props._sweep_points=SWEEP_POINTS;
   memcpy(current_props._trace,defaults,sizeof defaults);
   current_props._markers[0].enabled=1;
@@ -781,16 +788,6 @@ static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
 {
   uint32_t start = timing ? HAL_GetTick() : 0, t;
   set_frequency(hz);
-  if (hz > BASE_MAX*3) {
-    tlv320aic3204_set_gain(68, 75);
-  } else if (hz > BASE_MAX*2) {
-    tlv320aic3204_set_gain(48, 55);
-  } else if (hz > BASE_MAX) {
-    tlv320aic3204_set_gain(40, 47);
-  } else {
-    tlv320aic3204_set_gain(0, 10);
-  }
-
   if (timing) { t=HAL_GetTick(); timing->tune_ms+=t-start; start=t; }
   tlv320aic3204_select_in3();
   if (timing) { t=HAL_GetTick(); timing->mux_ms+=t-start; start=t; }
@@ -805,6 +802,7 @@ static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
   if (timing) timing->dsp_ms+=HAL_GetTick()-start;
 }
 
+#include "decimal.inc"
 #include "trace_files.inc"
 #include "screenshot.inc"
 
@@ -896,6 +894,10 @@ static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int s
     chprintf(chp, "hostscan 1\r\n");
     return;
   }
+  if (!snapshot && argc == 1 && !strcmp(argv[0], "limits")) {
+    chprintf(chp, "limits 1 %u %u\r\n", START_MIN, STOP_MAX);
+    return;
+  }
   if (argc == 1 && strcmp(argv[0], "point") == 0) {
     chprintf(chp, "point 1\r\n");
     return;
@@ -910,9 +912,9 @@ static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int s
     argv++;
   }
   usb_scan.count=0;
-  unsigned lo = argc == 3 || argc == 1 ? atoi(argv[0]) : 0;
-  unsigned hi = argc == 3 ? atoi(argv[1]) : lo;
-  unsigned n = argc == 3 ? atoi(argv[2]) : 1;
+  unsigned lo = argc == 3 || argc == 1 ? parse_hz(argv[0]) : 0;
+  unsigned hi = argc == 3 ? parse_hz(argv[1]) : lo;
+  unsigned n = argc == 3 ? parse_hz(argv[2]) : 1;
   if ((argc != 1 && argc != 3) || n < (argc == 1 ? 1u : 2u) || n > (snapshot ? SWEEP_POINTS : 64) || lo < START_MIN || hi > STOP_MAX ||
       hi < lo || hi-lo < n-1 || instrument_mode >= MODE_CW) {
     chprintf(chp, "Invalid grid or mode\r\n");
@@ -1087,20 +1089,6 @@ rewind: ;
     if (frequency_updated)  // 修改了扫频参数，重新开始扫频
       goto rewind;
   }
-  /*
-  set_frequency(frequencies[0]);
-  if (frequencies[i] > BASE_MAX*4) {
-    tlv320aic3204_set_gain(72, 92);
-  } else if (frequencies[i] > BASE_MAX*3) {
-    tlv320aic3204_set_gain(68, 82);
-  } else if (frequencies[i] > BASE_MAX*2) {
-    tlv320aic3204_set_gain(48, 58);
-  } else if (frequencies[i] > BASE_MAX) {
-    tlv320aic3204_set_gain(40, 50);
-  } else {
-    tlv320aic3204_set_gain(0, 10);
-  } */
-
   LED1_OFF;
   last_sweep_points=n; last_s11_only=s11_only; through_data_ready=!s11_only && mode<MODE_CW;
   last_acquisition_ms=HAL_GetTick()-sweep_started;
@@ -1137,7 +1125,7 @@ static void update_marker_index(void)
       } else {
       for (i = 0; i < sweep_points-1; i++) {
         if (frequencies[i] <= f && f < frequencies[i+1]) {
-          uint32_t mid = (frequencies[i] + frequencies[i+1])/2;
+          uint32_t mid = frequencies[i] + (frequencies[i+1]-frequencies[i])/2;
           if (f < mid) {
             markers[m].index = i;
           } else {
@@ -1160,17 +1148,14 @@ void update_frequencies(void)
   cal_forget_age();
   through_data_ready=0;
   int i;
-  int32_t span;
-  int32_t start;
-  if (frequency1 > 0) {
-    start = frequency0;
-    span = frequency1 - frequency0;
-  } else {
-    int center = frequency0;
-    span = -frequency1;
-    start = center - span/2;
+  /* Pre-14.51 center/span records encoded a negative span (<=1 GHz).
+   * Normalize on recall, leaving the stored calibration grid untouched. */
+  if (!frequency1 || frequency1>STOP_MAX) {
+    unsigned old_span=0u-frequency1;
+    frequency0-=old_span/2;
+    frequency1=frequency0+old_span;
   }
-
+  uint32_t start=frequency0, span=frequency1-start;
   /* A recalled grid is already paired with its saved coefficients. */
   if (active_props == &current_props) {
     for (i = 0; i < sweep_points; i++)
@@ -1189,185 +1174,89 @@ void update_frequencies(void)
   update_grid();
 }
 
-void freq_mode_startstop(void)
+void set_sweep_frequency(int type, uint32_t hz)
 {
-  if (frequency1 <= 0) {
-    int center = frequency0;
-    int span = -frequency1;
-    ensure_edit_config();
-    frequency0 = center - span/2;
-    frequency1 = center + span/2;
-  }
-}
-
-void freq_mode_centerspan(void)
-{
-  if (frequency1 > 0) {
-    int start = frequency0;
-    int stop = frequency1;
-    ensure_edit_config();
-    frequency0 = (start + stop)/2; // center
-    frequency1 = -(stop - start); // span
-  }
-}
-
-void set_sweep_frequency(int type, int frequency)
-{
-  int32_t freq = frequency;
-  switch (type) {
-  case ST_START:
-    freq_mode_startstop();
-    if (frequency < START_MIN)
-      freq = START_MIN;
-    if (frequency > STOP_MAX)
-      freq = STOP_MAX;
-    if (frequency0 != freq) {
-      ensure_edit_config();
-      frequency0 = freq;
-      // if start > stop then make start = stop
-      if (frequency1 < freq)
-        frequency1 = freq;
-      update_frequencies();
-    }
-    break;
-  case ST_STOP:
-    freq_mode_startstop();
-    if (frequency > STOP_MAX)
-      freq = STOP_MAX;
-    if (frequency < START_MIN)
-      freq = START_MIN;
-    if (frequency1 != freq) {
-      ensure_edit_config();
-      frequency1 = freq;
-      // if start > stop then make start = stop
-      if (frequency0 > freq)
-        frequency0 = freq;
-      update_frequencies();
-    }
-    break;
+  unsigned limit=mode_frequency_limit();
+  unsigned lo=frequency0, hi=frequency1;
+  if(hz>limit)hz=limit;
+  if(type!=ST_SPAN && hz<START_MIN)hz=START_MIN;
+  switch(type){
+  case ST_START:lo=hz;if(hi<lo)hi=lo;break;
+  case ST_STOP:hi=hz;if(lo>hi)lo=hi;break;
+  case ST_CW:lo=hi=hz;break;
   case ST_CENTER:
-    ensure_edit_config();
-    freq_mode_centerspan();
-    if (frequency0 != freq) {
-      ensure_edit_config();
-      frequency0 = freq;
-      int center = frequency0;
-      int span = -frequency1;
-      if (center-span/2 < START_MIN) {
-        span = (center - START_MIN) * 2;
-        frequency1 = -span;
-      }
-      if (center+span/2 > STOP_MAX) {
-        span = (STOP_MAX - center) * 2;
-        frequency1 = -span;
-      }
-      update_frequencies();
+  case ST_SPAN:{
+    unsigned span=hi-lo, center=lo+span/2;
+    if(type==ST_CENTER){
+      center=hz;
+      if(span/2>center-START_MIN)span=2*(center-START_MIN);
+      if(span-span/2>limit-center)span=2*(limit-center);
+    }else{
+      span=hz>limit-START_MIN?limit-START_MIN:hz;
+      if(center<START_MIN+span/2)center=START_MIN+span/2;
+      if(center>limit-(span-span/2))center=limit-(span-span/2);
     }
-    break;
-  case ST_SPAN:
-    freq_mode_centerspan();
-    if (frequency1 != -freq) {
-      ensure_edit_config();
-      frequency1 = -freq;
-      int center = frequency0;
-      int span = -frequency1;
-      if (center-span/2 < START_MIN) {
-        center = START_MIN + span/2;
-        frequency0 = center;
-      }
-      if (center+span/2 > STOP_MAX) {
-        center = STOP_MAX - span/2;
-        frequency0 = center;
-      }
-      update_frequencies();
-    }
-    break;
-  case ST_CW:
-    freq_mode_centerspan();
-    if (frequency > STOP_MAX)
-      freq = STOP_MAX;
-    if (frequency < START_MIN)
-      freq = START_MIN;
-    if (frequency0 != freq || frequency1 != 0) {
-      ensure_edit_config();
-      frequency0 = freq;
-      frequency1 = 0;
-      update_frequencies();
-    }
+    lo=center-span/2;hi=lo+span;
     break;
   }
-
-  if (cal_auto_interpolate)
-    cal_interpolate(0);
+  default:return;
+  }
+  if(lo!=frequency0 || hi!=frequency1){
+    ensure_edit_config();
+    frequency0=lo;frequency1=hi;
+    update_frequencies();
+  }
 }
 
 uint32_t get_sweep_frequency(int type)
 {
-  if (frequency1 >= 0) {
-    switch (type) {
-    case ST_START: return frequency0;
-    case ST_STOP: return frequency1;
-    case ST_CENTER: return (frequency0 + frequency1)/2;
-    case ST_SPAN: return frequency1 - frequency0;
-    case ST_CW: return (frequency0 + frequency1)/2;
-    }
-  } else {
-    switch (type) {
-    case ST_START: return frequency0 + frequency1/2;
-    case ST_STOP: return frequency0 - frequency1/2;
-    case ST_CENTER: return frequency0;
-    case ST_SPAN: return -frequency1;
-    case ST_CW: return frequency0;
-    }
+  unsigned span=frequency1-frequency0;
+  switch(type){
+  case ST_START:return frequency0;
+  case ST_STOP:return frequency1;
+  case ST_CENTER:case ST_CW:return frequency0+span/2;
+  case ST_SPAN:return span;
+  default:return 0;
   }
-  return 0;
 }
 
-/*
-=======================================
-    命令：扫频
-=======================================
-*/
 static void cmd_sweep(BaseSequentialStream *chp, int argc, char *argv[])
 {
   usb_scan.count=0;
   if (argc == 0) {
-    chprintf(chp, "%d %d %d\r\n", frequency0, frequency1, antenna_points());
+    chprintf(chp, "%u %u %d\r\n", frequency0, frequency1, antenna_points());
     return;
   } else if (argc > 3) {
     goto usage;
   }
-  if(argc==3 && antenna_active()){
-    if((unsigned)atoi(argv[2])>mode_point_limit() || (unsigned)atoi(argv[1])>mode_frequency_limit()){chprintf(chp,"Outside mode limits\r\n");return;}
-    chMtxLock(&mutex);
-    int ok=antenna_set_grid(atoi(argv[0]),atoi(argv[1]),atoi(argv[2]));
-    chMtxUnlock(&mutex);
-    if(!ok)goto usage;
-    return;
-  }
-  if (argc >= 2) {
+  unsigned a=parse_hz(argv[0]), b=argc>=2?parse_hz(argv[1]):0;
+  unsigned limit=mode_frequency_limit();
+  if(b>limit)goto usage;
+  if(argc==2){
     static const char *const names[] = {
       [ST_START]="start", [ST_STOP]="stop", [ST_CENTER]="center",
       [ST_SPAN]="span", [ST_CW]="cw"
     };
     for(unsigned type=0;type<sizeof names/sizeof names[0];type++){
       if(!strcmp(argv[0],names[type])){
-        set_sweep_frequency(type,atoi(argv[1]));
+        if(type!=ST_SPAN && b<START_MIN)goto usage;
+        set_sweep_frequency(type,b);
         return;
       }
     }
   }
-
-  if (argc >= 1) {
-    int32_t value = atoi(argv[0]);
-    if (value == 0)
-      goto usage;
-    set_sweep_frequency(ST_START, value);
+  if(a<START_MIN || a>limit || (argc>=2 && b<a))goto usage;
+  if(argc==3){
+    unsigned n=parse_hz(argv[2]);
+    chMtxLock(&mutex);
+    int ok=antenna_set_grid(a,b,n);
+    chMtxUnlock(&mutex);
+    if(!ok)goto usage;
+  }else{
+    set_sweep_frequency(ST_START,a);
+    if(argc==2)set_sweep_frequency(ST_STOP,b);
   }
-  if (argc >= 2) {
-    int32_t value = atoi(argv[1]);
-    set_sweep_frequency(ST_STOP, value);
-  }
+  return;
 usage:
   chprintf(chp, "usage: sweep {start(Hz)} [stop(Hz)]\r\n");
   chprintf(chp, "\tsweep {start|stop|center|span|cw} {freq(Hz)}\r\n");
@@ -1507,12 +1396,16 @@ static void cmd_beep(BaseSequentialStream *chp, int argc, char *argv[])
     return;
   }
   if (strcmp(argv[0], "on") == 0) {
+#ifdef NANOVNA_HW32
+    BEEP_ON();
+#else
     HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_3, (uint16_t)(127));
+#endif
     return;
   }
   if (strcmp(argv[0], "off") == 0) {
-    HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_3);
+    BEEP_OFF();
     return;
   }
   dbprintf("usage: beep on/off\r\n");
@@ -1822,13 +1715,14 @@ void apply_edelay_at(int i,int through)
 static int identify_port1(float re,float im)
 {
   if(!isfinite(re) || !isfinite(im))return CAL_CHECK_UNKNOWN;
-  /* Raw 1 MHz centers on the NanoVNA-F: load 0.0014, open +1.095,
-   * short -1.470. Leave gaps between acceptance regions for uncertain DUTs. */
+  /* HW3.1, 1 MHz, equal PGA gains since base14.51. Measured raw
+   * OPEN +0.6282, SHORT -0.8374. Scale the old margins for the 5 dB
+   * change in relative gain. Leave gaps for ambiguous terminations. */
   float q=im*im;
-  if(re*re+q < 0.25f*0.25f)return CAL_CHECK_LOAD;
-  float open=re-1.095f, sh=re+1.470f;
-  if(open*open+q < 0.48f*0.48f)return CAL_CHECK_OPEN;
-  if(sh*sh+q < 0.60f*0.60f)return CAL_CHECK_SHORT;
+  if(re*re+q < 0.14f*0.14f)return CAL_CHECK_LOAD;
+  float open=re-0.63f, sh=re+0.84f;
+  if(open*open+q < 0.27f*0.27f)return CAL_CHECK_OPEN;
+  if(sh*sh+q < 0.34f*0.34f)return CAL_CHECK_SHORT;
   return CAL_CHECK_UNKNOWN;
 }
 
@@ -2303,9 +2197,9 @@ double my_atof(const char *p)
     neg = TRUE;
   if (*p == '-' || *p == '+')
     p++;
-  double x = atoi(p);
+  double x = 0;
   while (isdigit((int)*p))
-    p++;
+    x=x*10+(*p++-'0');
   if (*p == '.') {
     double d = 1.0;
     p++;
@@ -2432,7 +2326,7 @@ static void cmd_marker(BaseSequentialStream *chp, int argc, char *argv[])
   if (argc == 0) {
     for (t = 0; t < MARKER_COUNT; t++) {
       if (markers[t].enabled) {
-        chprintf(chp, "%d %d %d\r\n", t+1, markers[t].index, markers[t].frequency);
+        chprintf(chp, "%d %d %u\r\n", t+1, markers[t].index, markers[t].frequency);
       }
     }
     return;
@@ -2448,7 +2342,7 @@ static void cmd_marker(BaseSequentialStream *chp, int argc, char *argv[])
   if (t < 0 || t >= MARKER_COUNT)
     goto usage;
   if (argc == 1) {
-    chprintf(chp, "%d %d %d\r\n", t+1, markers[t].index, frequencies[markers[t].index]);
+    chprintf(chp, "%d %d %u\r\n", t+1, markers[t].index, frequencies[markers[t].index]);
     active_marker = t;
     markers[t].enabled = TRUE;
     return;
@@ -2548,7 +2442,7 @@ static void cmd_frequencies(BaseSequentialStream *chp, int argc, char *argv[])
   unsigned count=scan_count();
   unsigned n=count ? count : antenna_points();
   for (i = 0; i < n; i++) {
-    chprintf(chp, "%d\r\n", count ? scan_hz(usb_scan.lo,usb_scan.hi,n,i) : antenna_frequency(i));
+    chprintf(chp, "%u\r\n", count ? scan_hz(usb_scan.lo,usb_scan.hi,n,i) : antenna_frequency(i));
   }
 }
 static const CLI_Command_Definition_t x_cmd_frequencies = {
@@ -2745,7 +2639,14 @@ void app_init(void)
   /* LCD 初始化 */
   nt35510_init();
   osDelay(100);    //
+#ifdef NANOVNA_HW32
+  htim2.Instance=TIM2;
+  htim2.Init.Period=1999;
+  TIM2->CCER=TIM_CCER_CC3E;
+  TIM2->CR1=TIM_CR1_CEN;
+#else
   HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_3);
+#endif
   __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, 1500);
   // HAL_GPIO_WritePin(LED_PWM_GPIO_Port, LED_PWM_Pin, GPIO_PIN_SET);
 
@@ -2791,10 +2692,12 @@ void app_init(void)
   // HAL_TIM_PWM_Start_DMA(&htim1, TIM_CHANNEL_3, (uint32_t *)welcom_8bit, 19200);
 }
 
+#ifndef NANOVNA_HW32
 void HAL_TIM_PWM_PulseFinishedCallback(TIM_HandleTypeDef *htim)
 {
   HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_3);
 }
+#endif
 
 /*
 =======================================
@@ -2813,8 +2716,16 @@ static void cmd_development_info(BaseSequentialStream *chp, int argc, char *argv
 {
   (void)argc;
   (void)argv;
+#ifdef NANOVNA_HW32
+#ifdef NANOVNA_CAL_STORAGE_READONLY
+  chprintf(chp,"target=HW3.2 rtc=read\r\n");
+#else
+  chprintf(chp,"target=HW3.2 rtc=write\r\n");
+#endif
+#else
   chprintf(chp, "NanoVNA-F development firmware (STM32F103)\r\n"
-                "Base firmware checkpoint 1\r\n");
+                "target=HW3.1 rtc=none\r\n");
+#endif
 #ifdef NANOVNA_CAL_STORAGE_READONLY
   chprintf(chp, "Storage: read-only\r\n");
 #else
@@ -2823,7 +2734,7 @@ static void cmd_development_info(BaseSequentialStream *chp, int argc, char *argv
   chprintf(chp, "LCD reset 000A=%04x reset 3A00=%04x active 3A00=%04x\r\n",
            (unsigned)lcd_reset_status, (unsigned)lcd_reset_format,
            (unsigned)lcd_active_format);
-  chprintf(chp, "LCD profile: %s\r\n", lcd_stock_profile ? "HW3.1 stock" : "legacy");
+  chprintf(chp, "LCD profile: %s\r\n", lcd_stock_profile ? "stock" : "legacy");
 }
 
 // Read the last DSP block between sweeps, while its input buffers are stable.
@@ -2844,7 +2755,7 @@ static void cmd_rfdiag(BaseSequentialStream *chp, int argc, char *argv[])
     if (samp_buf[i] > sig_max) sig_max = samp_buf[i];
   }
   uint32_t sweeps = completed_sweeps, blocks = stat.callback_count;
-  int enabled = sweep_enabled, hz = frequency;
+  int enabled = sweep_enabled; unsigned hz = frequency;
   unsigned points=last_sweep_points, s11=last_s11_only;
   uint32_t acquisition_ms=last_acquisition_ms, frame_ms=last_frame_ms;
   antenna_ref_info_t a=antenna_ref_info(0),b=antenna_ref_info(1);
@@ -2859,7 +2770,7 @@ static void cmd_rfdiag(BaseSequentialStream *chp, int argc, char *argv[])
   chprintf(chp, "swr_manual=%u lower_tenths=%u upper_tenths=%u\r\n",antenna_scale,antenna_low,antenna_high);
   chprintf(chp, "theme=%u preferences=%u save_error=%u\r\n", config.light_theme, session_generation, session_io_error);
   chprintf(chp, "points=%u s11_only=%u acquisition_ms=%u frame_ms=%u\r\n", points,s11,acquisition_ms,frame_ms);
-  chprintf(chp, "enabled=%d sweeps=%u dma=%u freq=%d\r\n", enabled, sweeps, blocks, hz);
+  chprintf(chp, "enabled=%d sweeps=%u dma=%u freq=%u\r\n", enabled, sweeps, blocks, hz);
   chprintf(chp, "codec_ack=%d adc_power=%02x clock_ack=%d output_disable=%02x\r\n",
            codec_ok, power, clock_ok, clock);
   chprintf(chp, "reference_min_max=%d %d signal_min_max=%d %d\r\n",

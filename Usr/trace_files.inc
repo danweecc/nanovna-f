@@ -89,18 +89,112 @@ static int trace_name(const char *s)
   return i && (!strcmp(s+i,".S1P") || !strcmp(s+i,".CSV"));
 }
 
-static int trace_list(void)
+char trace_names[TRACE_PAGE][13];
+
+/* Share the USB filter. Stop at one extra entry to enable NEXT. */
+static int trace_list(int skip,int *found)
 {
   DIR dir;
   FILINFO info;
   FRESULT r=f_opendir(&dir,"FILE");
   if(!r){
-    while(!(r=f_readdir(&dir,&info)) && info.fname[0])
-      if(!(info.fattrib&(AM_DIR|AM_SYS|AM_HID)) && trace_name(info.fname))
-        console_printf("%s %u\r\n",info.fname,(unsigned)info.fsize);
+    while(!(r=f_readdir(&dir,&info)) && info.fname[0]){
+      if(info.fattrib&(AM_DIR|AM_SYS|AM_HID) || !trace_name(info.fname))continue;
+      if(!found)console_printf("%s %u\r\n",info.fname,(unsigned)info.fsize);
+      else if(strchr(info.fname,'.')[1]==(instrument_mode==MODE_VNA?'C':'S') && skip--<=0){
+        if((*found)++==TRACE_PAGE)break;
+        strcpy(trace_names[*found-1],info.fname);
+      }
+    }
     if(f_closedir(&dir))return FR_DISK_ERR;
   }
   return r;
+}
+
+int trace_page(unsigned skip)
+{
+  memset(trace_names,0,sizeof trace_names);
+  int found=0;
+  FRESULT r=trace_mount();
+  if(!r)r=trace_list(skip,&found);
+  trace_unmount();
+  return r?-1:found;
+}
+
+/* Accept the two formats written by trace_export. Keep exponent parsing
+ * bounded even for a damaged or externally edited file. */
+static char *trace_number(char *p,__fp16 *out)
+{
+  while(*p==' ')p++;
+  char *start=p;
+  if(*p=='-' || *p=='+')p++;
+  if(!isdigit((unsigned char)*p))return NULL;
+  while(isdigit((unsigned char)*p))p++;
+  if(*p=='.'){
+    p++;
+    while(isdigit((unsigned char)*p))p++;
+  }
+  if(*p=='e' || *p=='E'){
+    p++;
+    if(*p=='-' || *p=='+')p++;
+    char *digits=p;
+    while(isdigit((unsigned char)*p))p++;
+    if(p==digits || p-digits>2)return NULL;
+  }
+  double value=my_atof(start);
+  if(!isfinite(value) || fabs(value)>65504)return NULL;
+  *out=value;
+  return p;
+}
+
+static int read_trace(void)
+{
+  int vna=instrument_mode==MODE_VNA;
+  unsigned n=0;
+  /* Geometry is disposable until the next live redraw. */
+  uint32_t *hz=(void *)antenna_sector_buffer();
+  if(!f_gets(trace_line,sizeof trace_line,&fil))return 0;
+  if(!vna && trace_line[0]=='!' && !f_gets(trace_line,sizeof trace_line,&fil))return 0;
+  if(strcmp(trace_line,vna?"Hz,S21_real,S21_imag\n":"# HZ S RI R 50\n"))return 0;
+  while(f_gets(trace_line,sizeof trace_line,&fil)){
+    if(n>=(vna?SWEEP_POINTS:ANTENNA_POINTS))return 0;
+    char *p=trace_line;
+    while(*p==' ')p++;
+    char *start=p;
+    while(isdigit((unsigned char)*p))p++;
+    char sep=vna?',':' ';
+    if(*p!=sep)return 0;
+    *p++=0;
+    hz[n]=parse_hz(start);
+    if(hz[n]<START_MIN || hz[n]>STOP_MAX || (n && hz[n]<hz[n-1]))return 0;
+    p=trace_number(p,&saved_view.sample[n][0]);
+    if(!p || *p++!=sep)return 0;
+    p=trace_number(p,&saved_view.sample[n][1]);
+    if(!p || *p!='\n')return 0;
+    n++;
+  }
+  if(n<2 || !f_eof(&fil) || f_error(&fil))return 0;
+  for(unsigned i=1;i+1<n;i++)
+    if(hz[i]!=hz[0]+(uint64_t)(hz[n-1]-hz[0])*i/(n-1))return 0;
+  saved_view.start=hz[0];saved_view.stop=hz[n-1];
+  saved_view.count=n;
+  view_cursor=0;
+  view_selected=0;
+  return 1;
+}
+
+int trace_load(const char *name)
+{
+  saved_view.count=0;
+  if(!trace_name(name))return 0;
+  char path[20];
+  snprintf(path,sizeof path,"FILE/%s",name);
+  if(!trace_mount() && !f_open(&fil,path,FA_READ)){
+    int ok=read_trace();
+    if(f_close(&fil) || !ok)saved_view.count=0;
+  }
+  trace_unmount();
+  return saved_view.count;
 }
 
 static int trace_get(const char *path)
@@ -182,7 +276,7 @@ static void cmd_fs(BaseSequentialStream *chp,int argc,char **argv)
     r=trace_mount();
     if(!r){
       r=FR_INVALID_NAME;
-      if(argc==1 && !strcmp(argv[0],"list"))r=trace_list();
+      if(argc==1 && !strcmp(argv[0],"list"))r=trace_list(0,NULL);
       else if(argc==2 && trace_name(argv[1])){
         char path[20];
         snprintf(path,sizeof path,"FILE/%s",argv[1]);

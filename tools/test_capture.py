@@ -46,27 +46,39 @@ hook('get_point',pixel)
 hook('CDC_Transmit_FS',transmit)
 hook('osRecursiveMutexWait',lambda:events.append('lock') or 0)
 hook('osRecursiveMutexRelease',lambda:events.append('release') or 0)
-hook('beep_open',lambda:events.append(reg(UC_ARM_REG_R0)) or 0)
+if 'beep_open' in fw.symbols:
+    hook('beep_open',lambda:events.append(reg(UC_ARM_REG_R0)) or 0)
+else:
+    # Inlined beep_open stores the duration before driving either PWM.
+    hook('HAL_TIM_PWM_Start',lambda:0)
+    from unicorn import UC_HOOK_MEM_WRITE
+    cpu.mem_map(0x40000000,4096)
+    at=fw.address('g_BeepMs')
+    cpu.hook_add(UC_HOOK_MEM_WRITE,lambda cpu,access,addr,size,val,data:events.append(val),begin=at,end=at+3)
 hook('osDelay',lambda:0)
+hook('vTaskDelay',lambda:0)
 hook('btn_wait_release',lambda:4)
 # Only trap intercepted function entries, not every instruction of DEFLATE.
 cpu.hook_del(fw.dispatch_handle)
 for addr in fw.hooks:
     cpu.hook_add(UC_HOOK_CODE,fw.dispatch,begin=addr,end=addr)
 def saved(i):
-    assert fw.call('trace_mount')==0
-    cpu.mem_write(base,f'SCREEN/SC{i:04}.PNG\0'.encode())
-    fil=fw.address('fil')
-    assert fw.call('f_open',fil,base,1)==0
+    # Read the FAT16 cluster chain independently of any inlined FatFs calls.
+    sector,spc,reserved,fats,entries=struct.unpack_from('<HBHBH',disk,11)
+    first=reserved+fats*struct.unpack_from('<H',disk,22)[0]+(entries*32+sector-1)//sector
+    offset=disk.index(f'SC{i:04}  PNG'.encode())
+    cluster,size=struct.unpack_from('<HI',disk,offset+26)
     data=bytearray()
-    while True:
-        assert fw.call('f_read',fil,base+8,4096,base)==0
-        n=int.from_bytes(fw.read(base,4),'little')
-        data.extend(fw.read(base+8,n))
-        if n<4096:break
-    assert fw.call('f_close',fil)==0
-    fw.call('trace_unmount')
-    return bytes(data)
+    seen=set()
+    while cluster<0xfff8:
+        assert 2<=cluster<0xfff0 and cluster not in seen
+        seen.add(cluster)
+        start=(first+(cluster-2)*spc)*sector
+        assert start+spc*sector<=len(disk)
+        data.extend(disk[start:start+spc*sector])
+        cluster=struct.unpack_from('<H',disk,reserved*sector+2*cluster)[0]
+    assert len(data)>=size
+    return bytes(data[:size])
 
 for index,(width,height) in enumerate([(800,480),(480,800)],1):
     fw.set_field('panel_portrait',0,'B',index-1)
@@ -89,6 +101,9 @@ for index,(width,height) in enumerate([(800,480),(480,800)],1):
     assert pixels==384000 and events==[85],(pixels,events)
     assert fw.read(timing,4)==b'\x02\x05\x00\x10'
     data=saved(index)
+    if 'clock32_read' in fw.symbols:
+        off=disk.index(f'SC{index:04}  PNG'.encode())
+        assert struct.unpack_from('<I',disk,off+22)[0]==(46<<25|12<<21|13<<16|1<<11|1<<5)
     if index==1:original=data
     else:assert saved(1)==original
     Image.open(io.BytesIO(data)).verify()

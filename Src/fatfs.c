@@ -72,9 +72,20 @@ void MX_FATFS_Init(void)
   * @param  None
   * @retval Time in DWORD
   */
+#ifdef NANOVNA_HW32
+#include "clock32.inc"
+#endif
 DWORD get_fattime(void)
 {
   /* USER CODE BEGIN get_fattime */
+#ifdef NANOVNA_HW32
+  clock32_t v;
+  if(clock32_read(&v)){
+    unsigned d=v.date,t=v.time;
+    return ((d/10000-1980)<<25)|((d/100%100)<<21)|((d%100)<<16)
+          |((t/10000)<<11)|((t/100%100)<<5)|(t%100/2);
+  }
+#endif
   return 0;
   /* USER CODE END get_fattime */  
 }

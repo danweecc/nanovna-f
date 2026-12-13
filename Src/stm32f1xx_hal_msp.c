@@ -370,6 +370,7 @@ void HAL_SPI_MspDeInit(SPI_HandleTypeDef* hspi)
 
 }
 
+#ifndef NANOVNA_HW32
 void HAL_TIM_PWM_MspInit(TIM_HandleTypeDef* htim_pwm)
 {
 
@@ -489,6 +490,7 @@ void HAL_TIM_PWM_MspDeInit(TIM_HandleTypeDef* htim_pwm)
 
 }
 
+#endif
 static uint32_t FSMC_Initialized = 0;
 
 static void HAL_FSMC_MspInit(void){

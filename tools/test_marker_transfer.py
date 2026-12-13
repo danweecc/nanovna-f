@@ -31,7 +31,7 @@ def reference():
     return 1
 hook("reference_file", reference)
 f.set_field("session_ready",0,"B",1)
-assert f.call("antenna_set_grid", 50000, 1000000000, 101)
+assert f.call("antenna_set_grid", 10000, 2700000000, 501)
 f.call("update_frequencies")
 f.cpu.mem_write(f.address("xRegisteredCommands"),struct.pack("<II",f.address("x_cmd_mset"),0))
 scratch = 0x2000ea00
@@ -42,7 +42,7 @@ def cmd(s):
     f.call("FreeRTOS_CLIProcessCommand",scratch,f.address("cOutputBuffer"),384,instruction_limit=5_000_000)
     return reply.decode().strip()
 
-payload = "16354 50000 0 1000000000 17000123 0 0 0 1000000000"
+payload = "16354 10000 0 2700000000 17000123 0 0 0 2147483648"
 assert encode(decode("MSET1 "+payload)) == list(map(int,payload.split()))
 assert cmd("mset 1") == "EMPTY"
 original = f.read_symbol("current_props")
@@ -52,12 +52,13 @@ f.set_field("menu_stack",0,"<I",menu)
 painted = []
 hook("draw_menu_button", lambda: painted.append((reg(UC_ARM_REG_R0),reg(UC_ARM_REG_R1))) or 0)
 assert f.call("menu_disabled",menu,1)
+f.set_field("marker_table",0,"B",1)
 assert cmd("mset 2 "+payload+" !") == "OK"
 assert painted == [(menu,1)] and not f.call("menu_disabled",menu,1)
 assert cmd("mset 2") == "MSET1 "+payload and files
 assert cmd("mset 1") == cmd("mset 3") == "EMPTY"
-for bad in (payload.replace("16354","16355"), payload.replace("50000","49999"),
-            payload.replace("1000000000","1000000001"),payload.replace("17000123","-20")):
+for bad in (payload.replace("16354","16355"), payload.replace("10000","9999"),
+            payload.replace("2700000000","2700000001"),payload.replace("17000123","-20")):
     assert cmd("mset 2 "+bad+" !") == "ERR"
 assert cmd("mset 2 "+payload) == "ERR"
 assert cmd("mset 4") == "ERR"
@@ -83,6 +84,11 @@ for name in ("osRecursiveMutexWait","osRecursiveMutexRelease"):
 f.cpu.mem_write(f.address("xRegisteredCommands"),struct.pack("<II",f.address("x_cmd_mset"),0))
 f.call("update_frequencies")
 f.call("session_restore")
+assert f.read_symbol("marker_table")[0]==1
+assert f.call("antenna_points")==501
+for i in range(501):
+    # Firmware.call interprets R0 as signed by default.
+    assert (f.call("antenna_frequency",i)&0xffffffff)==10000+2699990000*i//500
 assert cmd("mset 1") == "MSET1 "+pins
 assert cmd("mset 2") == "MSET1 "+payload
 assert cmd("mset 3") == "EMPTY"

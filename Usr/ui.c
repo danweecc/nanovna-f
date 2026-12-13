@@ -81,7 +81,7 @@ enum {
 
 enum {
   KM_START, KM_STOP, KM_CENTER, KM_SPAN, KM_CW, KM_SCALE, KM_REFPOS, KM_EDELAY,
-  KM_ANT_START, KM_ANT_STOP, KM_ANT_CENTER, KM_ANT_SPAN, KM_ANT_POINTS, KM_ANT_STEP, KM_ANT_LOW, KM_ANT_HIGH, KM_ANT_MARKER, KM_LCR, KM_STEP_TIME
+  KM_ANT_START, KM_ANT_STOP, KM_ANT_CENTER, KM_ANT_SPAN, KM_ANT_POINTS, KM_ANT_STEP, KM_ANT_LOW, KM_ANT_HIGH, KM_ANT_MARKER, KM_LCR, KM_STEP_TIME, KM_DATE, KM_TIME
 };
 
 uint8_t ui_mode = UI_NORMAL;
@@ -134,8 +134,24 @@ static void enter_menu(const menuitem_t *submenu);
 
 static void button_edge(uint16_t pin)
 {
-  unsigned key = pin == BIT_PUSH ? 0 : pin == BIT_UP1 ? 1 : 2;
   uint32_t now = HAL_GetTick();
+#ifdef NANOVNA_HW32
+  if(pin!=BIT_PUSH){
+    static const int8_t delta[]={0,1,-1,0,-1,0,0,1,1,0,0,-1,0,-1,1,0};
+    static uint8_t old=3;
+    static int8_t steps;
+    unsigned port=READ_PORT;
+    unsigned phase=!!(port&K_UP_Pin)+2*!!(port&K_DOWN_Pin);
+    if((phase^old)==3)steps=0;
+    steps+=delta[old*4+phase];
+    old=phase;
+    if(steps<4 && steps>-4)return;
+    pin=steps>0?BIT_UP1:BIT_DOWN1;
+    steps=0;
+    goto enqueue;
+  }
+#endif
+  unsigned key = pin == BIT_PUSH ? 0 : pin == BIT_UP1 ? 1 : 2;
   if (!(READ_PORT & pin)) {
     if (!(buttons_down & pin)) return;
     buttons_down &= ~pin;
@@ -146,6 +162,9 @@ static void button_edge(uint16_t pin)
   if (buttons_down & pin) return;
   buttons_down |= pin;
   if ((seen_release & pin) && now-release_tick[key] < BUTTON_DEBOUNCE_TICKS) return;
+#ifdef NANOVNA_HW32
+enqueue: ;
+#endif
   unsigned next = (press_write+1) % 16;
   if (next == press_read) return;
   press_queue[press_write].pin = pin;
@@ -473,9 +492,16 @@ void cal_forget_age(void)
   cal_feedback=NULL;
 }
 
+static unsigned cal_required(void)
+{
+  unsigned mask=CALSTAT_OPEN|CALSTAT_SHORT|CALSTAT_LOAD;
+  if(instrument_mode==MODE_VNA)mask|=CALSTAT_ISOLN|CALSTAT_THRU;
+  return mask;
+}
+
 static void menu_calop_cb(int item)
 {
-  if(antenna_dense_count && item>=3)return;
+  if(!(cal_required() & (1u<<cal_order[item])))return;
   cal_step=item;
   cal_feedback=NULL;
   menu_push_submenu(menu_cal_step);
@@ -508,14 +534,19 @@ static void menu_capture_standard(int item)
   cal_age_known=0;
   cal_captured|=bit;
   cal_feedback=NULL;
-  if(cal_step==0 || cal_step==1 || cal_step==3){cal_step++;draw_menu();}
-  else menu_move_back();
-}
-
-static void menu_caldone_cb(int item)
-{
-  (void)item;
-  if(!cal_captured || cal_age_known)return;
+  unsigned required=cal_required();
+  if((cal_captured & required)!=required){
+    /* Advance to a missing standard even if the operator started mid-list. */
+    for(unsigned i=0;i<sizeof cal_order;i++){
+      if((required & ~cal_captured) & (1u<<cal_order[i])){
+        cal_step=i;
+        break;
+      }
+    }
+    draw_menu();
+    return;
+  }
+  /* cal_done() clears the guide bookkeeping when solving the small grid. */
   unsigned captured=cal_captured;
   if(antenna_dense_count){
     if(!antenna_finish_cal()){
@@ -529,7 +560,7 @@ static void menu_caldone_cb(int item)
   cal_last_tick=HAL_GetTick();
   cal_minutes=0;
   cal_feedback=NULL;
-  ui_mode_normal();
+  menu_move_back();
 }
 
 static void
@@ -816,21 +847,21 @@ menu_amateur_band_cb(int item)
   draw_cal_status();
 }
 
-static int32_t
+static uint32_t
 get_marker_frequency(int marker)
 {
   if (marker < 0 || marker >= MARKER_COUNT)
-    return -1;
+    return 0;
   if (!antenna_marker_bank()[marker].enabled)
-    return -1;
+    return 0;
   return antenna_marker_bank()[marker].frequency;
 }
 
 static void
 menu_marker_op_cb(int item)
 {
-  int32_t freq = get_marker_frequency(active_marker);
-  if (freq < 0)
+  uint32_t freq = get_marker_frequency(active_marker);
+  if (!freq)
     return; // no active marker
 
   switch (item) {
@@ -847,8 +878,8 @@ menu_marker_op_cb(int item)
     {
       if (previous_marker == active_marker)
         return;
-      int32_t freq2 = get_marker_frequency(previous_marker);
-      if (freq2 < 0)
+      uint32_t freq2 = get_marker_frequency(previous_marker);
+      if (!freq2)
         return;
       if (freq > freq2) {
         freq2 = freq;
@@ -985,7 +1016,6 @@ const menuitem_t menu_calop[] = {
   { MT_CALLBACK, "LOAD", menu_calop_cb },
   { MT_CALLBACK, "ISOLATION", menu_calop_cb },
   { MT_CALLBACK, "THRU", menu_calop_cb },
-  { MT_CALLBACK, "USE CAL", menu_caldone_cb },
   { MT_CANCEL, S_LARROW" BACK", NULL },
   { MT_NONE, NULL, NULL } // sentinel
 };
@@ -1209,8 +1239,21 @@ static const menuitem_t menu_utilities[] = {
   { MT_NONE, NULL, NULL }
 };
 
+#ifdef NANOVNA_HW32
+static clock32_t clock_edit;
+static void clock_action(int item);
+static const menuitem_t clock_items[]={
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+  {MT_CALLBACK,"DATE",clock_action},{MT_CALLBACK,"TIME",clock_action},
+  {MT_CALLBACK,"SET CLOCK",clock_action},
+#endif
+  {MT_CANCEL,S_LARROW" BACK",NULL},{MT_NONE,NULL,NULL}};
+#endif
 static const menuitem_t menu_system[] = {
   { MT_SUBMENU, "\2PORT\0CONFIG", menu_channel },
+#ifdef NANOVNA_HW32
+  {MT_CALLBACK,"DATE/TIME",clock_action},
+#endif
   { MT_SUBMENU, "CAL", menu_cal },
   { MT_SUBMENU, "CONFIG", menu_config },
   { MT_SUBMENU, "VERSION", version_items },
@@ -1410,10 +1453,16 @@ const keypads_t *const keypads_mode_tbl[] = {
   keypads_scale, // respos
   keypads_scale, // electrical delay
   keypads_freq,keypads_freq,keypads_freq,keypads_freq,keypads_scale,keypads_freq,keypads_scale,keypads_scale,keypads_freq,keypads_freq,keypads_scale
+#ifdef NANOVNA_HW32
+  ,keypads_scale,keypads_scale
+#endif
 };
 
 const char *const keypad_mode_label[] = {
   "START", "STOP", "CENTER", "SPAN", "CW FREQ", "SCALE", "REFPOS", "EDELAY", "START", "STOP", "CENTRE", "SPAN", "POINTS", "STEP", "LOWER SWR", "UPPER SWR", "MARKER FREQ", "TEST FREQUENCY", "STEP TIME (2-1000 ms)"
+#ifdef NANOVNA_HW32
+  ,"DATE YYYYMMDD","TIME HHMMSS"
+#endif
 };
 
 
@@ -1489,6 +1538,9 @@ draw_numeric_input(const char *buf)
     nt35510_drawstring(&font_10x20,keypad_mode==KM_ANT_MARKER?marker_title:keypad_mode==KM_ANT_POINTS?"POINTS  (2-501)":keypad_mode_label[keypad_mode],EDITOR_LEFT+14,EDITOR_TOP+10,0xb618,0x10c4);
     char display[16];
     snprintf(display,sizeof display,"%s",buf);
+#ifdef NANOVNA_HW32
+    if(keypad_mode!=KM_DATE && keypad_mode!=KM_TIME)
+#endif
     group_readout(display,sizeof display);
     nt35510_drawstring(&font_12x24,display,EDITOR_LEFT+14,EDITOR_TOP+32,0xffff,0x10c4);
     nt35510_fill(EDITOR_LEFT+12,EDITOR_TOP+295,EDITOR_WIDTH-24,20,0x10c4);
@@ -1623,7 +1675,7 @@ static void draw_menu_button(const menuitem_t *menu, int i)
   int brightness_selected=menu==menu_brightness && (unsigned)i<sizeof brightness_levels &&
     config.brightness==brightness_levels[i];
   if (antenna_active() || menu==menu_brightness){
-    int chosen=brightness_selected || (menu[i].reference==toggle_ham && highlight_ham) ||
+    int chosen=brightness_selected || (menu[i].reference==toggle_table && marker_table) || (menu[i].reference==toggle_ham && highlight_ham) ||
         (menu==antenna_kind_items && i==antenna_auto_kind) ||
         (menu==antenna_line_items && (i==antenna_sinc || i==LINE_WIDTH_FIRST+antenna_thin)) ||
         (menu==antenna_count_items && i==antenna_auto_count);
@@ -1769,6 +1821,12 @@ menu_apply_touch(void)
   int i;
 
   touch_position(&touch_x, &touch_y);
+  if(menu==view_items && touch_x*2<PLOT_RIGHT_OPEN && touch_y*2>=TRACE_VIEW_TOP-4 && touch_y*2<=TRACE_VIEW_BOTTOM+4){
+    trace_pick(touch_x*2,touch_y*2);
+    touch_wait_release();
+    draw_menu();
+    return;
+  }
   if(!panel_portrait && antenna_active() && !antenna_panel_open() && !cal_guide_open() && marker_footer_hit(touch_x*2,touch_y*2)){
     enter_menu(antenna_marker_items);
     touch_wait_stable_release();
@@ -1930,7 +1988,7 @@ static void show_current_menu(void)
 void lcr_restore(uint32_t state)
 {
   unsigned hz=state&0x7fffffffu;
-  lcr_hz=hz>=START_MIN && hz<=STOP_MAX?hz:1000000;
+  lcr_hz=hz>=START_MIN && hz<=LCR_MAX?hz:1000000;
   fixture_recall();
   if(!(state>>31))return;
   menu_stack[0]=menu_display;
@@ -2008,6 +2066,10 @@ ui_mode_keypad(int _keypad_mode)
   case KM_ANT_STOP:initial=draft.hi;break;
   case KM_ANT_CENTER:initial=draft.lo+span/2;break;
   case KM_ANT_SPAN:initial=span;break;
+#ifdef NANOVNA_HW32
+  case KM_DATE:initial=clock_edit.date;break;
+  case KM_TIME:initial=clock_edit.time;break;
+#endif
   case KM_STEP_TIME:initial=generator_step_ms;break;
   case KM_LCR:initial=lcr_hz;break;
   case KM_ANT_MARKER:{
@@ -2025,6 +2087,9 @@ ui_mode_keypad(int _keypad_mode)
     snprintf(kp_buf,sizeof kp_buf,"%u.%u",initial/10,initial%10);
   else if(keypad_mode==KM_SCALE || keypad_mode==KM_REFPOS)
     snprintf(kp_buf,sizeof kp_buf,"%d.%03u",uistat.value/1000,(unsigned)abs(uistat.value%1000));
+#ifdef NANOVNA_HW32
+  else if(keypad_mode==KM_TIME)snprintf(kp_buf,sizeof kp_buf,"%06u",initial);
+#endif
   else if(keypad_mode==KM_EDELAY)snprintf(kp_buf,sizeof kp_buf,"%d",uistat.value);
   else snprintf(kp_buf,sizeof kp_buf,"%u",initial);
   kp_index=strlen(kp_buf);replace_entry=1;entry_error[0]=0;
@@ -2197,7 +2262,7 @@ keypad_click(int key)
     /* numeric input done */
     double value = my_atof(kp_buf) * scale;
     if(keypads==keypads_freq && value>STOP_MAX){
-      strcpy(entry_error,"Maximum sweep frequency is 1 GHz");draw_numeric_input(kp_buf);return KP_CONTINUE;
+      strcpy(entry_error,"Maximum frequency is 2.7 GHz");draw_numeric_input(kp_buf);return KP_CONTINUE;
     }
     if(keypad_mode>=KM_ANT_START){
       setup_error[0]=0;
@@ -2206,7 +2271,7 @@ keypad_click(int key)
         replace_entry=1;
         const char *message="Value outside supported range";
         if(keypad_mode==KM_ANT_POINTS) message=mode_point_limit()==101?"Enter 2 to 101 whole points":"Enter 2 to 501 whole points";
-        if(keypad_mode==KM_LCR)message="50 kHz to 1 GHz";
+        if(keypad_mode==KM_LCR)message="10 kHz to 1 GHz";
         if(keypad_mode==KM_ANT_MARKER) message="Enter a frequency within the sweep";
         if(keypad_mode==KM_ANT_STEP) message="Step must be 1 Hz to span";
         if(keypad_mode==KM_ANT_LOW) message="Lower must be below upper";
@@ -2220,19 +2285,19 @@ keypad_click(int key)
     }
     switch (keypad_mode) {
     case KM_START:
-      set_sweep_frequency(ST_START, (int)value);
+      set_sweep_frequency(ST_START, (uint32_t)value);
       break;
     case KM_STOP:
-      set_sweep_frequency(ST_STOP, (int)value);
+      set_sweep_frequency(ST_STOP, (uint32_t)value);
       break;
     case KM_CENTER:
-      set_sweep_frequency(ST_CENTER, (int)value);
+      set_sweep_frequency(ST_CENTER, (uint32_t)value);
       break;
     case KM_SPAN:
-      set_sweep_frequency(ST_SPAN, (int)value);
+      set_sweep_frequency(ST_SPAN, (uint32_t)value);
       break;
     case KM_CW:
-      set_sweep_frequency(ST_CW, (int)value);
+      set_sweep_frequency(ST_CW, (uint32_t)value);
       break;
     case KM_SCALE:
       set_trace_scale(uistat.current_trace, (float)value);

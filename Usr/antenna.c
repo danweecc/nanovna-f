@@ -24,11 +24,9 @@
 #define OLD_REF_MAGIC 0x41524631u
 #define REF_MAGIC 0x41524632u
 
-typedef struct {
-  uint32_t start, stop;
-  uint16_t count, calibration;
-  __fp16 sample[ANTENNA_POINTS][2];
-} capture_t;
+capture_t saved_view;
+unsigned view_cursor;
+uint8_t view_selected;
 
 typedef struct {
   uint32_t magic, generation;
@@ -278,7 +276,7 @@ int antenna_has_markers(void)
 }
 
 uint8_t antenna_tags_hidden;
-uint8_t highlight_ham;
+uint8_t highlight_ham, marker_table;
 /* The first six rows also drive the RANGE shortcuts. */
 const sweep_band_t sweep_bands[]={
   {3500000,3800000,"80m"}, {7000000,7200000,"40m"},
@@ -1103,7 +1101,7 @@ static void prepare_curve(int layer,const capture_t *c,int show)
 
 /* Up to nine long rows (Smith header and eight markers). Axis labels,
  * titles and status strings fit in 20 bytes each, including the NUL. */
-enum { LABEL_COUNT=27, LABEL_SIZE=44 };
+enum { LABEL_COUNT=35, LABEL_SIZE=44 };
 typedef struct { int16_t x,y; uint16_t color; uint8_t large,length; uint16_t offset; } label_t;
 static label_t labels[LABEL_COUNT];
 static char label_text[LABEL_COUNT*20+(MARKER_COUNT+1)*(LABEL_SIZE-20)];
@@ -1112,6 +1110,8 @@ static unsigned label_count;
 static int tick_x[9], tick_count;
 typedef struct { int16_t x,y,tag_x,tag_y; uint8_t selected, visible, automatic; } flag_t;
 static flag_t flags[MARKER_COUNT];
+
+static const MWCFONT *const label_fonts[]={&font_08x15,&font_12x24,&font_10x20};
 
 static void label(int x,int y,uint16_t color,int large,const char *str)
 {
@@ -1126,11 +1126,16 @@ static void label(int x,int y,uint16_t color,int large,const char *str)
    * bytes are still valid. Otherwise use the stored width to erase them. */
   if(l->x==x && l->y==y && l->color==color && l->large==large &&
      l->offset==offset && l->length==length && !memcmp(label_text+offset,str,length))return;
-  if(l->length)invalidate_rect(l->x,l->y,l->x+l->length*(l->large?12:8),l->y+24);
+  if(l->length)invalidate_rect(l->x,l->y,l->x+l->length*label_fonts[l->large]->maxwidth,l->y+24);
   l->x=x;l->y=y;l->color=color;l->large=large;l->length=length;l->offset=offset;
   memcpy(label_text+offset,str,length);
   label_text[offset+length]=0;
-  if(length)invalidate_rect(x,y,x+length*(large?12:8),y+24);
+  if(length)invalidate_rect(x,y,x+length*label_fonts[large]->maxwidth,y+24);
+}
+
+static int endpoint_digits(uint32_t f)
+{
+  return f%1000?6:f%1000000?3:0;
 }
 
 static void mhz(char *buf,unsigned len,uint32_t hz,int digits)
@@ -1186,10 +1191,13 @@ static void smith_marker_rows(void)
     row++;
   }
 }
+enum { TABLE_X=606, TABLE_ROW=20 };
+static int table_bottom;
 static void prepare_labels(int hide_paused)
 {
   char buf[64],freq[24],value[20];
   label_count=label_end=0;
+  table_bottom=TOP;
 
   if(instrument_mode!=MODE_SWR)label(184,11,MUTED,0,instrument_mode==MODE_SMITH?"S11":instrument_mode==MODE_VNA?"S21":"TX1");
   uint32_t start=antenna_frequency(0), stop=antenna_frequency(antenna_points()-1),span=stop-start;
@@ -1257,8 +1265,8 @@ static void prepare_labels(int hide_paused)
     x=span?(uint64_t)(f-start)*(W-1)/span:0;
     int precision=step>=1000000?0:step>=100000?1:step>=10000?2:step>=1000?3:step>=100?4:step>=10?5:6;
     /* Keep off-grid endpoints exact without an empty Hz group. */
-    if (f==STOP_MAX) precision=0;
-    else if ((f==start || f==stop) && f%step) precision=f%1000?6:f%1000000?3:0;
+    if (f>=1000000000u && f%1000000==0) precision=0;
+    else if ((f==start || f==stop) && f%step) precision=endpoint_digits(f);
     mhz(freq,sizeof freq,f,precision);
     int width=strlen(freq)*8, tx=limit(x-width/2,0,W-width);
     if (tx>last_end && (f==stop || !span || (x<730 || !k))) {
@@ -1275,6 +1283,23 @@ static void prepare_labels(int hide_paused)
     label(3,limit(TOP+k*(BOTTOM-TOP)/divisions-7,TOP+1,BOTTOM-15),MUTED,0,buf);
   }
 footer:
+  if(marker_table && !antenna_tags_hidden){
+    int y=TOP+5;
+    for(int m=0;m<MARKER_COUNT;m++){
+      marker_t *p=&antenna_marker_bank()[m];
+      if(!p->enabled)continue;
+      if(y==TOP+5){
+        snprintf(buf,sizeof buf,"ID      MHz%8s",mode_unit());
+        label(TABLE_X,y,MUTED,2,buf);
+      }
+      unsigned khz=(p->frequency+500)/1000;
+      antenna_marker_readout(m,value,sizeof value);
+      snprintf(buf,sizeof buf,"M%d%5u.%03u%8s",m+1,khz/1000,khz%1000,value);
+      y+=TABLE_ROW;
+      table_bottom=y+TABLE_ROW;
+      label(TABLE_X,y,antenna_marker_colors[m],2,buf);
+    }
+  }
   if(active_marker>=0 && antenna_marker_bank()[active_marker].enabled) {
     int i=antenna_marker_bank()[active_marker].index;
     antenna_marker_readout(active_marker,value,sizeof value);
@@ -1303,11 +1328,12 @@ static void prepare_flags(void)
     flag_t next={0};
     if(!antenna_tags_hidden && antenna_marker_bank()[m].enabled && y>=TOP) {
       next.x=x;next.y=y;next.tag_x=limit(x-10,0,W-22);
-      int ty=limit(y-22,TOP,BOTTOM-16);
+      int top=next.tag_x+22>TABLE_X?table_bottom:TOP, bottom=BOTTOM-16;
+      int ty=limit(y-22,top,bottom);
       for(int attempt=0;attempt<17;attempt++) {
         int shift=((attempt+1)/2)*18*(attempt%2?-1:1);
         int yy=ty+shift;
-        if(yy<TOP || yy>BOTTOM-16) continue;
+        if(yy<top || yy>bottom) continue;
         int ok=1;
         for(int j=0;j<m;j++) if(flags[j].visible &&
             abs(next.tag_x-flags[j].tag_x)<24 && abs(yy-flags[j].tag_y)<17) ok=0;
@@ -1456,13 +1482,12 @@ static void circle_row(uint16_t *row,int center,int dy,int radius,int edge)
   smith_span(row,center+a,center+b,edge);
 }
 
-static void prepare_smith_strip(void)
+static void prepare_smith_strip(int r,int center_y)
 {
-  int r=SMITH_RADIUS;
   for(int line=0;line<TILE;line++){
     uint16_t *row=smith_row(line);
     row[0]=0;
-    int v=oy+line-SMITH_Y,outer=r*r+r-v*v;
+    int v=oy+line-center_y,outer=r*r+r-v*v;
     if(outer<0)continue;
     int edge=floor_root(outer);
     if(!v){smith_span(row,-r,r,r);continue;}
@@ -1475,6 +1500,8 @@ static void prepare_smith_strip(void)
     }
   }
 }
+#include "trace_view.inc"
+
 static void draw_smith_tile(void)
 {
   for(int y=0;y<TILE;y++){
@@ -1502,12 +1529,21 @@ static void draw_smith_tile(void)
     }
   }
 }
+/* Draw the compact table below the traces. Keep axes and controls above. */
+static void draw_labels(int table)
+{
+  for(unsigned i=0;i<label_count;i++){
+    const label_t *l=&labels[i];
+    if((l->large==2)==table)
+      text_at(l->x,l->y,label_text+l->offset,label_fonts[l->large],l->color,BACK);
+  }
+}
+
 static void draw_tile(int has_markers)
 {
   for(int i=0;i<tw*TILE;i++)lcd_buffer[i]=BACK;
   if(instrument_mode<MODE_CW && oy<=BOTTOM && oy+TILE>TOP){
-    if(instrument_mode==MODE_SMITH)draw_smith_tile();
-    else {
+    if(instrument_mode!=MODE_SMITH){
     for(unsigned k=0;k<visible_bands;k++){
       const band_span_t *span=&band_pixels[k];
       if(span->left<ox+tw && span->right>=ox)
@@ -1528,7 +1564,10 @@ static void draw_tile(int has_markers)
                   INK,0x21c9);
       }
     }
-    for(int pass=0;pass<3;pass++){
+    }
+    if(ox+tw>TABLE_X && oy<table_bottom)draw_labels(1);
+    if(instrument_mode==MODE_SMITH)draw_smith_tile();
+    else for(int pass=0;pass<3;pass++){
       int layer=(pass+1)%3;
       if(layer && (instrument_mode==MODE_SWR?!antenna_ref_visible(layer-1):layer!=1 || !mode_ref_matches() || zero_active()))continue;
       uint16_t color=layer?ref_colors[refs[layer-1].color]:GOLD;
@@ -1548,12 +1587,12 @@ static void draw_tile(int has_markers)
         if(y==TOP && x%16<3)box(x,TOP,1,4,color);
       }
     }
-    }
     for(int m=0;m<MARKER_COUNT;m++){
       flag_t *f=&flags[m];if(!f->visible)continue;
       uint16_t c=antenna_marker_colors[m];
       int top=f->tag_y<f->y?f->tag_y:f->y;
-      box(f->x,top,1,abs(f->y-f->tag_y)+1,c);
+      if(f->x<TABLE_X || top>=table_bottom)
+        box(f->x,top,1,abs(f->y-f->tag_y)+1,c);
       box(f->tag_x,f->tag_y,22,16,f->selected?INK:c);
       uint16_t paper=f->automatic?BACK:c;
       box(f->tag_x+1,f->tag_y+1,20,14,paper);
@@ -1586,8 +1625,7 @@ static void draw_tile(int has_markers)
     box(SWEEP_BUTTON_X+1,4,SWEEP_BUTTON_WIDTH-2,28,fill);
     draw_sweep_icon(SWEEP_BUTTON_X+SWEEP_BUTTON_WIDTH/2,18,9,sweep_enabled,box);
   }
-  for(unsigned i=0;i<label_count;i++)
-    text_at(labels[i].x,labels[i].y,label_text+labels[i].offset,labels[i].large?&font_12x24:&font_08x15,labels[i].color,BACK);
+  draw_labels(0);
   nt35510_bulk(ox,oy,tw,TILE);
 }
 
@@ -1650,7 +1688,7 @@ void antenna_draw(void)
   for(int row=0;row*TILE<(panel_portrait && ui_mode?PORTRAIT_MENU_TOP:VIEW_HEIGHT);row++){
     uint32_t mask=redraw?~0u:dirty[row];
     oy=row*TILE;
-    if(mask && instrument_mode==MODE_SMITH && oy<=BOTTOM && oy+TILE>TOP)prepare_smith_strip();
+    if(mask && instrument_mode==MODE_SMITH && oy<=BOTTOM && oy+TILE>TOP)prepare_smith_strip(SMITH_RADIUS,SMITH_Y);
     for(int col=0;col<COLS && col*TILE<width;col++) if(mask&(1u<<col)){
       ox=col*TILE;tw=width-ox<TILE?width-ox:TILE;
       draw_tile(has_markers);

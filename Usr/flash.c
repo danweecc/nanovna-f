@@ -73,10 +73,10 @@ static int valid_properties(const properties_t *p)
       p->_sweep_points < 2 || p->_sweep_points > SWEEP_POINTS ||
       selected < -1 || selected >= slots || !isfinite(p->_electrical_delay)) return 0;
   if (p->_frequency0 < START_MIN || p->_frequency0 > STOP_MAX) return 0;
-  if (p->_frequency1 >= 0) {
+  if (p->_frequency1 && p->_frequency1 <= STOP_MAX) {
     if (p->_frequency1 < p->_frequency0 || p->_frequency1 > STOP_MAX) return 0;
   } else {
-    int64_t span = -(int64_t)p->_frequency1;
+    int64_t span = 0u-p->_frequency1;
     if (p->_frequency0 - span/2 < START_MIN || p->_frequency0 + span/2 > STOP_MAX) return 0;
   }
   uint32_t previous = START_MIN;

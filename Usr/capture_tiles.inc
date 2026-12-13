@@ -5,9 +5,13 @@ extern unsigned capture_sequence;
 static unsigned tile_request,tile_base,tile_width;
 static uint16_t palette[256];
 static unsigned palette_count;
-static uint8_t indices[1024];
-/* Six-byte header, palette additions, then raw, indexed or run data. */
-static uint16_t tile_packet[3+256+1024];
+/* The panel task services capture only at input polling points, between
+ * LCD transfers. CDC_Transmit_FS waits for completion before returning.
+ * Only the palette and sequence state survive across frames. */
+enum { TILE_PACKET_WORDS=3+256+1024 };
+_Static_assert(sizeof lcd_buffer>=TILE_PACKET_WORDS*2+1024,"USB tile scratch");
+#define tile_packet lcd_buffer
+#define indices ((uint8_t *)(lcd_buffer+TILE_PACKET_WORDS))
 
 static unsigned encode_tile(unsigned id,unsigned x,unsigned y)
 {
@@ -81,3 +85,6 @@ static void stream_tiles(char *out)
 done:
   screen_end(timing);
 }
+
+#undef indices
+#undef tile_packet

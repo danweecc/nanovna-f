@@ -2,9 +2,9 @@
 
 This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector network analyser. It uses the 800 × 480 display for one measurement at a time, with touch shortcuts for the settings you change most often.
 
-**Only HW3.1 has been tested.** Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
+**Only HW3.1 has been tested.** A separate [experimental HW3.2 target](HW3.2.md) is available for development. The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Operating manual](MANUAL.md) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Operating manual](MANUAL.md) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ![SWR Analyzer running a 501-point sweep on a NanoVNA-F HW3.1](docs/images/swr.png)
 
@@ -19,7 +19,7 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector netw
 | [Sweep Generator](MANUAL.md#sweep-generator) | Step through a frequency range at a chosen rate. |
 | [LCR Meter](MANUAL.md#lcr-meter) | Estimate component values, resistance, reactance, Q and resonance. |
 
-The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface), [Style menu and theme previews](MANUAL.md#style-menu), calibration, eight colour-coded markers, trace export and [taking screenshots](MANUAL.md#screenshots).
+The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface), [Style menu and theme previews](MANUAL.md#style-menu), calibration, eight colour-coded markers, [trace saving and viewing](MANUAL.md#save-and-retrieve-trace-data) and [taking screenshots](MANUAL.md#screenshots).
 
 ## Compared to 1.0.5
 
@@ -29,7 +29,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 | SWR and Smith sampling | 51, 101, 201 or 301 points | **2–501 points** or choose the frequency step |
 | SWR sweep time · 50 kHz–1 GHz, including redraw | No matched 101-point timing on HW3.1. Stock supports up to 301 points. | **1.53 s at 101 points** (base12.14) and **4.45 s at 501 points** (base14.36). [Timing details](HARDWARE-TEST.md#base1436-s11-sweep-timing) |
 | Transmission sampling | Sweep presets up to 301 points | **2–101 points** for S21, with log magnitude and phase |
-| Frequency range | Guide shows 10 kHz–1.5 GHz | 50 kHz–1 GHz for measurements, up to 270 MHz for generators |
+| Frequency range | Guide shows 10 kHz–1.5 GHz | 10 kHz–2.7 GHz for analyzer sweeps (experimental since base14.51), up to 270 MHz for generators |
 | Markers | Four markers, maximum/minimum, search, tracking and delta | **Eight colour-coded markers**, automatic dips, peaks or both, manual pins, dragging and a list of readings |
 | Marker memory | Named marker sets are not listed in the guide | Three saved sets with [USB import and export](#export-and-import-markers) retain exact manual frequencies and automatic search settings |
 | Settings after power-off | Save Config and numbered save/recall slots | Automatically restores mode, sweep, display and marker settings. Analysers start running and generators start off |
@@ -38,7 +38,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 | Calibration | Open, short, load, isolation and thru. Slots 0–6 | Same standards and seven slots, with connection prompts, checks for unexpected readings and partial correction status |
 | Display | Landscape trace controls and brightness adjustment | Four themes, [line width and smoothing examples](MANUAL.md#linear-vs-sinc-and-smooth), labelled band highlights, portrait Smith option and direct axis shortcuts |
 | Sources and components | CW frequency, Smith R+L/C readings and L/C matching | Dedicated CW and timed sweep generators, plus an LCR meter with three saved fixture calibrations and a resonance scan |
-| Files and screenshots | S1P and S2P storage, file listing and USB capture | S11 Touchstone, S21 CSV, USB file tools and PNG screenshots on the device or computer |
+| Files and screenshots | S1P and S2P storage, file listing and USB capture | Save and view S11 Touchstone and S21 CSV traces on the instrument, USB file tools and PNG screenshots on the device or computer |
 | Other stock functions | Time-domain transforms, bandwidth and power menus, multiple UI languages | English interface. The redesigned menus omit those controls, L/C matching, marker delta and S2P export |
 
 The timing row gives measured medians for this project. We have no equivalent stock 1.0.5 measurement on this unit, so the table makes no claim about a speedup over stock.
@@ -52,6 +52,7 @@ The stock column follows the [1.0.5 quick-start menu map](https://www.deepelec.c
 | Hardware | What we know |
 | --- | --- |
 | **HW3.1** | The only revision tested with this project. |
+| **DeepVNA 101 HW3.2** | [Experimental builds and test instructions](HW3.2.md). Simulated tests only. Start with the diagnostic image after confirming your recovery procedure. |
 | **HW2.3** | The most promising earlier revision. Deepelec supplies the same [stock 1.0.5 application](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/) for HW2.3 and HW3.1. Our build remains untested on HW2.3. |
 | **HW2.2** | Higher risk. The stock package contains a separate image. Although the codec start-up tables match, Deepelec specifies [different gain tables](https://deepelec.com/2020/09/05/nanovna-f-0_2_1/) and [different RF output levels](https://deepelec.com/nanovna-f/). We do not recommend installing this build on HW2.2. |
 | **Other revisions and models** | Compatibility is unknown. Use firmware intended for the exact hardware revision. |
@@ -59,6 +60,16 @@ The stock column follows the [1.0.5 quick-start menu map](https://www.deepelec.c
 We have done our best to make this firmware work reliably. **You install and use it at your own risk.** An incompatible image or interrupted update can leave the instrument unusable. Settings and calibration may be lost, and measurements may be inaccurate. Back up your files, keep a compatible original firmware image and check important readings against known standards. This project comes without warranty. See the [licence](LICENSE).
 
 ## Installation
+
+**Check the board revision before downloading.** The [base14.61 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.61) includes separate files for the two boards.
+
+| Hardware | Release file | Purpose |
+| --- | --- | --- |
+| NanoVNA-F HW3.1 | `update.bin` | Standard HW3.1 firmware |
+| DeepVNA 101 HW3.2 | `HW3.2-diagnostic.bin` | First hardware tests with storage and clock writes disabled |
+| DeepVNA 101 HW3.2 | `HW3.2-experimental.bin` | Writable build for testers who have verified the storage layout and recovery path |
+
+**HW3.2 testers** should follow the [HW3.2 test guide](HW3.2.md) before copying any files. The steps below describe HW3.1.
 
 **[Download the latest update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin)** for the NanoVNA-F HW3.1. No compiler or build tools are needed. The same file works for a first installation or an upgrade from an earlier build of this project.
 
@@ -125,6 +136,7 @@ On the instrument, tap a row in **Markers → Type** to switch that marker betwe
 
 | Task | Command or tool |
 | --- | --- |
+| Identify the build | Send `info` to check the compiled hardware target and clock capabilities. See [USB clock commands](HW3.2.md#usb-protocol). |
 | Manage trace files | [trace_usb.py](tools/trace_usb.py) reports free space, lists, saves, downloads and deletes traces, and exports a completed sweep directly to the computer. [File examples](MANUAL.md#save-and-retrieve-trace-data) |
 | Save one screenshot | [capture_usb.py](tools/capture_usb.py) reads the native display, verifies the checksum and saves a PNG. |
 | Refresh a remote display | [capture_tiles.py](tools/capture_tiles.py) checks `capture codecs` for `tiles 1`, requests an initial frame with `capture tiles 0`, then uses the previous sequence number to request changed 32 × 32 tiles. Indexed colours and raw RGB565 fallback preserve the display colours. |
@@ -148,7 +160,7 @@ Use zero for a slot without a manual frequency. Bits 0–1 of `flags` select dip
 
 ## Desktop software compatibility
 
-**NanoVNA-Saver v0.7.3 live sweeps require base14.37 or later.** Earlier builds could identify themselves but lacked the `scan` command. Start in SWR Analyzer, Smith or Transmission, close other serial clients and select the instrument in Saver. Keep the range within **50 kHz to 1 GHz**, even if Saver offers a higher limit.
+**NanoVNA-Saver v0.7.3 live sweeps require base14.37 or later.** Earlier builds could identify themselves but lacked the `scan` command. Start in SWR Analyzer, Smith or Transmission, close other serial clients and select the instrument in Saver. Through base14.50, keep the range within **50 kHz to 1 GHz**. The base14.51 firmware accepts 10 kHz to 2.7 GHz over USB. Desktop applications may impose their own limits. Measurement accuracy above the documented 1.5 GHz range remains unverified.
 
 On HW3.1 we ran the tagged [NanoVNA-F driver](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/Hardware/NanoVNA.py) and [sweep reader](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/SweepWorker.py) over USB without the graphical interface. Detection and 11-, 51- and 101-point segments returned matching frequency, S11 and S21 counts. A 101-point segment from 50 kHz to 1 GHz took 2.72 seconds including USB readback.
 
@@ -156,6 +168,8 @@ On HW3.1 we ran the tagged [NanoVNA-F driver](https://github.com/NanoVNA-Saver/n
 - A single scan leaves the front-panel grid unchanged. After a multi-segment sweep Saver separately sends `sweep` and `resume`, which can change the instrument range, point count and run state.
 - Local SWR and Smith sweeps remain S11-only. The separate `hostscan` and `hostscan point` probes and two-channel reads remain compatible.
 - Saver expects a different screenshot format. Use [capture_usb.py](tools/capture_usb.py) for a verified PNG.
+
+Studio can query the analyzer range with `hostscan limits`. The reply `limits 1 10000 2700000000` gives the protocol version and inclusive minimum and maximum in Hz. The query does not tune the instrument or change the current sweep. Generator limits are separate.
 
 For raw reflection-only reads, first send `hostscan s11` and require the exact reply `s11 1`. Then use `hostscan s11 Hz` or `hostscan s11 start stop count` (2–64 points). Each row contains the frequency in Hz and two eight-digit hexadecimal float32 words for S11 real and imaginary components. These reads skip S21 and leave the front-panel grid and calibration unchanged. Older firmware can continue using the original two-channel commands.
 

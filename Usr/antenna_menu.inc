@@ -33,6 +33,21 @@ static void antenna_input(int item)
   selection=0;
   ui_process_keypad();
 }
+#ifdef NANOVNA_HW32
+static const char *clock_status;
+static void clock_action(int item)
+{
+  if(menu_stack[menu_current_level]!=clock_items){
+    clock_status=clock32_read(&clock_edit)?"Local time":"Clock unset";
+    menu_push_submenu(clock_items);
+  }else if(item<2){
+    antenna_input(KM_DATE-KM_ANT_START+item);
+  }else{
+    clock_status=clock32_set(clock_edit.date,clock_edit.time)?"Clock set":"Clock not set";
+    draw_menu();
+  }
+}
+#endif
 static int commit_grid(void)
 {
   if(draft.hi>mode_frequency_limit() || draft.points>mode_point_limit()){
@@ -94,13 +109,22 @@ static int commit_value(unsigned mode,double value)
   }
   if(!(value>=0 && value<=STOP_MAX)) return 0;
   uint32_t v=(uint32_t)(value+0.5);
+#ifdef NANOVNA_HW32
+  if(mode==KM_DATE || mode==KM_TIME){
+    if(value!=v || !clock32_valid(mode==KM_DATE?v:20000101,mode==KM_TIME?v:0))return 0;
+    if(mode==KM_DATE)clock_edit.date=v;
+    else clock_edit.time=v;
+    clock_status="Press SET CLOCK";
+    return 1;
+  }
+#endif
   if(mode==KM_STEP_TIME){
     if(v<2 || v>1000 || v!=value)return 0;
     generator_step_ms=v;
     antenna_invalidate();
     return 1;
   }
-  if(mode==KM_LCR){if(v<START_MIN)return 0;lcr_frequency(v);return 1;}
+  if(mode==KM_LCR){if(v<START_MIN || v>LCR_MAX)return 0;lcr_frequency(v);return 1;}
   if(mode==KM_ANT_MARKER)return antenna_fix_marker(marker_edit_slot,v);
   unsigned span=draft.hi-draft.lo;
   unsigned center=draft.lo+span/2;
@@ -269,9 +293,46 @@ static void save_trace_button(int item)
   snprintf(setup_error,sizeof setup_error,"%s",trace_save());
   draw_menu();
 }
+static unsigned file_page,file_slot;
+static int file_count;
+static const menuitem_t file_items[];
+static void move_sample(int item)
+{
+  view_selected=1;
+  if(item==0 && view_cursor)view_cursor--;
+  if(item==1 && view_cursor+1<saved_view.count)view_cursor++;
+  draw_menu();
+}
+static const menuitem_t view_items[]={
+ AC("PREV PT",move_sample),AC("NEXT PT",move_sample),AB,AE};
+static void browse_files(int item)
+{
+  if(item==TRACE_PAGE)file_page--;
+  else if(item==TRACE_PAGE+1)file_page++;
+  else file_page=0;
+  file_count=trace_page(file_page*TRACE_PAGE);
+  setup_error[0]=0;
+  if(menu_stack[menu_current_level]==file_items){ensure_selection();draw_menu();}
+  else menu_push_submenu(file_items);
+}
+static void view_file(int item)
+{
+  file_slot=item;
+  if(trace_load(trace_names[item])){
+    setup_error[0]=0;
+    menu_push_submenu(view_items);
+  }else{
+    strcpy(setup_error,"Cannot read this trace.");
+    draw_menu();
+  }
+}
+static const menuitem_t file_items[]={
+ AC(trace_names[0],view_file),AC(trace_names[1],view_file),AC(trace_names[2],view_file),
+ AC(trace_names[3],view_file),AC(trace_names[4],view_file),
+ AC("PREV PAGE",browse_files),AC("NEXT PAGE",browse_files),AB,AE};
 static const menuitem_t antenna_sweep_items[]={
  AS("RANGE",antenna_range_items),AS("SAMPLING",antenna_density_items),
- AS("MARKERS",antenna_marker_items),AC("SAVE TRACE",save_trace_button),AB,AE};
+ AS("MARKERS",antenna_marker_items),AC("SAVE TRACE",save_trace_button),AC("LOAD TRACE",browse_files),AB,AE};
 static const menuitem_t marker_edit_items[]={
  AC("FREQUENCY",edit_pin),AC("AUTO",edit_pin),AB,AE};
 static const menuitem_t antenna_manual_items[]={
@@ -319,6 +380,12 @@ static const menuitem_t antenna_axis_items[]={
  AC("LOWER",axis_entry),AC("UPPER",axis_entry),AB,AE};
 static const menuitem_t antenna_scale_items[]={
  AC("AUTO",swr_scale),AC("1 - 2",swr_scale),AC("1 - 4",swr_scale),AC("1 - 5",swr_scale),AC("1 - 10",swr_scale),AC("1 - 20",swr_scale),AC("CUSTOM",open_axis),AB,AE};
+static void toggle_table(int item)
+{
+  (void)item;
+  marker_table=!marker_table;
+  refresh_setting();
+}
 static void toggle_ham(int item)
 {
   (void)item;
@@ -326,7 +393,7 @@ static void toggle_ham(int item)
   refresh_setting();
 }
 static const menuitem_t antenna_style_items[]={
- AS("LINE TYPE",antenna_line_items),AS("SWR SCALE",antenna_scale_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AB,AE};
+ AS("LINE TYPE",antenna_line_items),AS("SWR SCALE",antenna_scale_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AC("MARKER INFO",toggle_table),AB,AE};
 static const menuitem_t antenna_top[]={
  AS("MODE",menu_display),AC("SWEEP",open_sweep),AS("REFERENCE",antenna_ref_items),
  AS("STYLE",antenna_style_items),
@@ -345,7 +412,7 @@ static void baseline_action(int item)
 static const menuitem_t baseline_items[]={
  AC("SAVE TRACE",baseline_action),AC("ZERO",baseline_action),AB,AE};
 static const menuitem_t vna_view_items[]={AC("LOG MAG",set_vna_view),AC("PHASE",set_vna_view),AB,AE};
-static const menuitem_t chart_style_items[]={AS("LINE TYPE",antenna_line_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AB,AE};
+static const menuitem_t chart_style_items[]={AS("LINE TYPE",antenna_line_items),AS("THEME",theme_items),AC("HAM BANDS",toggle_ham),AC("MARKER INFO",toggle_table),AB,AE};
 static void set_smith_orientation(int item)
 {
   smith_portrait=item;
@@ -356,7 +423,7 @@ static const menuitem_t orientation_items[]={
  AC("LANDSCAPE",set_smith_orientation),AC("PORTRAIT",set_smith_orientation),AB,AE};
 static const menuitem_t smith_style_items[]={
  AS("LINE TYPE",antenna_line_items),AS("THEME",theme_items),AS("ORIENTATION",orientation_items),
- AC("TOUCH TEST",menu_touchtest_cb),AB,AE};
+ AC("TOUCH TEST",menu_touchtest_cb),AC("MARKER INFO",toggle_table),AB,AE};
 static const menuitem_t smith_top[]={AS("MODE",menu_display),AC("SWEEP",open_sweep),AS("STYLE",smith_style_items),
  AS("CAL",menu_cal),{MT_CLOSE,"CLOSE",NULL},AE};
 static const menuitem_t vna_top[]={AS("MODE",menu_display),AC("SWEEP",open_sweep),AS("VIEW",vna_view_items),
@@ -399,7 +466,10 @@ int antenna_panel_open(void)
   if(lcr_open())return 1;
   if(ui_mode!=UI_MENU || !antenna_active())return 0;
   const menuitem_t *m=menu_stack[menu_current_level];
-  return m==version_items || m==baseline_items || m==output_sweep_items || m==antenna_axis_items || draft_panel() || marker_panel(m) || m==antenna_ref_actions;
+#ifdef NANOVNA_HW32
+  if(m==clock_items)return 1;
+#endif
+  return m==file_items || m==view_items || m==version_items || m==baseline_items || m==output_sweep_items || m==antenna_axis_items || draft_panel() || marker_panel(m) || m==antenna_ref_actions;
 }
 static void panel_text(int y,const char *msg,int color)
 {
@@ -508,6 +578,10 @@ static void draw_marker_rows(int force)
 }
 static int menu_disabled(const menuitem_t *menu,int row)
 {
+  if(menu==file_items && row>=0 && row<7)
+    return row<TRACE_PAGE?row>=file_count:row==TRACE_PAGE?!file_page:file_count<=TRACE_PAGE;
+  if(menu==view_items && (row==0 || row==1))
+    return row?view_cursor+1>=saved_view.count:!view_cursor;
 #ifdef NANOVNA_CAL_STORAGE_READONLY
   if(menu==marker_sets_items && row>=3 && row<6)return 1;
 #endif
@@ -515,10 +589,7 @@ static int menu_disabled(const menuitem_t *menu,int row)
   if(menu==baseline_items && row==0)return !antenna_ref_action_ready(0,REF_CAPTURE);
   if(menu==baseline_items && row==1)return !mode_ref_matches();
   if(menu==menu_cal && row==2 && cal_captured && !cal_age_known)return 1;
-  if(menu==menu_calop && row>=0 && row<=5){
-    if(row==5)return !cal_captured || cal_age_known || (antenna_dense_count && (cal_captured&7)!=7);
-    return antenna_dense_count && row>=3;
-  }
+  if(menu==menu_calop && row>=3 && row<5)return instrument_mode!=MODE_VNA;
   if(menu==antenna_kind_items && row==3)return active_marker<0;
   if(menu==antenna_marker_items && row==3 && active_marker>=0)return antenna_marker_is_auto(active_marker);
   if(menu==antenna_remove_items && row>=0 && row<MARKER_COUNT)return !antenna_marker_bank()[row].enabled;
@@ -587,8 +658,7 @@ int cal_handle_frame(void)
 }
 static const char *cal_correction_label(void)
 {
-  unsigned required=CALSTAT_OPEN|CALSTAT_SHORT|CALSTAT_LOAD;
-  if(!antenna_active() || instrument_mode==MODE_VNA)required|=CALSTAT_THRU|CALSTAT_ISOLN;
+  unsigned required=cal_required();
   unsigned saved=(cal_status & CAL_STANDARD_MASK)>>CAL_STANDARD_SHIFT;
   if((cal_captured && !cal_age_known) ||
      (saved && (saved&required)!=required))
@@ -621,7 +691,7 @@ static void draw_cal_guide(void)
   panel_text(64,cal_correction_label(),0xb618);
   if(cal_age_known)draw_cal_age();
   else if(cal_status && !cal_captured)panel_text(103,"Calibration age unknown",0xb618);
-  for(unsigned i=0;i<(antenna_dense_count?3u:5u);i++){
+  for(unsigned i=0;i<(instrument_mode==MODE_VNA?5u:3u);i++){
     panel_text(162+38*i,menu_calop[i].label,0xffff);
     unsigned captured=cal_captured | ((cal_status & CAL_STANDARD_MASK)>>CAL_STANDARD_SHIFT);
     int measured=captured & (1u<<cal_order[i]);
@@ -630,8 +700,8 @@ static void draw_cal_guide(void)
   }
   panel_text(400,cal_feedback?cal_feedback:
     m==menu_cal?"Choose CALIBRATE to measure standards.":
-    antenna_dense_count?"Capture Open, Short and Load, then choose USE CAL.":
-    "Use Open, Short and Load for S11. Add isolation and thru for S21.",0xfe8a);
+    cal_age_known?"Calibration complete.":
+    "Correction starts after all listed steps.",0xfe8a);
 }
 
 int version_open(void)
@@ -667,7 +737,11 @@ static void draw_version(void)
   static const char *const keys[]={"Firmware","Build target","Display","Sweep","Acquisition","Chart redraw","Battery","Preferences"};
   for(unsigned i=0;i<8;i++)menu_text_at(keys[i],20,64+34*i,0xb618,0x10c4,26);
   menu_text_at(APP_VERSION,190,64,0xffff,0x10c4,26);
+#ifdef NANOVNA_HW32
+  menu_text_at("HW3.2 experimental",190,98,0xffff,0x10c4,26);
+#else
   menu_text_at("HW3.1 / STM32F103VE",190,98,0xffff,0x10c4,26);
+#endif
   snprintf(buf,sizeof buf,"%u x %u",VIEW_WIDTH,VIEW_HEIGHT);
   menu_text_at(buf,190,132,0xffff,0x10c4,26);
   snprintf(buf,sizeof buf,"%u points",antenna_points());
@@ -704,7 +778,26 @@ static void draw_antenna_panel(void)
   char buf[64];
   nt35510_fill(0,0,PLOT_RIGHT_OPEN,panel_portrait?PORTRAIT_MENU_TOP:PANEL_HEIGHT,0x10c4);
   const menuitem_t *menu=menu_stack[menu_current_level];
-  if(menu==baseline_items){
+#ifdef NANOVNA_HW32
+  if(menu==clock_items){
+    panel_text(22,"Date and time",0xffff);
+    unsigned d=clock_edit.date,t=clock_edit.time;
+    snprintf(buf,sizeof buf,"%04u-%02u-%02u     %02u:%02u:%02u",d/10000,d/100%100,d%100,t/10000,t/100%100,t%100);
+    panel_text(100,buf,0x5dff);
+    panel_text(180,clock_status,0xffff);
+    return;
+  }
+#endif
+  if(menu==view_items){
+    trace_plot(trace_names[file_slot]);
+  }else if(menu==file_items){
+    snprintf(buf,sizeof buf,"Saved %s traces   Page %u",instrument_mode==MODE_VNA?"S21":"S11",file_page+1);
+    panel_text(18,buf,0xffff);
+    panel_text(90,file_count<0?"Storage unavailable":!file_count?"No saved traces":
+      "Choose a file to view.",0xb618);
+    if(file_count>0)panel_text(140,"Tap the plot to inspect a point.",0xb618);
+    panel_text(215,setup_error,0xfe8a);
+  }else if(menu==baseline_items){
     ref_capture_ready=antenna_ref_action_ready(0,REF_CAPTURE);
     panel_text(18,"Reference",0xffff);
     panel_text(90,!mode_ref_present()?"No trace saved":mode_ref_matches()?"Reference matches sweep":"Sweep grid or calibration differs",0xb618);

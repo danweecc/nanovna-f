@@ -32,8 +32,13 @@
 #define FLASH_CS_L()    HAL_GPIO_WritePin(SPI_CS1_GPIO_Port, SPI_CS1_Pin, GPIO_PIN_RESET);
 #define FLASH_CS_H()    HAL_GPIO_WritePin(SPI_CS1_GPIO_Port, SPI_CS1_Pin, GPIO_PIN_SET);
 
+#ifdef NANOVNA_HW32
+#define BEEP_ON()       (TIM4->CCR1=500)
+#define BEEP_OFF()      (TIM4->CCR1=0)
+#else
 #define BEEP_ON()       HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
 #define BEEP_OFF()      HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_3);
+#endif
 
 extern void systick_call(void);
 

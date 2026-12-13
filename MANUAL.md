@@ -1,8 +1,8 @@
 # NanoVNA-F operating manual
 
-**HW3.1 · base14.36** · [Installation and recovery](README.md#installation)
+**HW3.1 · base14.61** · [Installation and recovery](README.md#installation)
 
-The full-range sweep in [SWR Analyzer](#swr-analyzer) was captured over USB from an HW3.1 running base14.35. The other illustrations use simulated measurements rendered by base14.35 and base14.36. The Style and touch examples use base14.36.
+The full-range sweep in [SWR Analyzer](#swr-analyzer) was captured over USB from an HW3.1 running base14.35. The other illustrations use simulated measurements from several firmware builds. The Style and touch examples use base14.36.
 
 [User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [Sweep generator](#sweep-generator) · [LCR](#lcr-meter) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
 
@@ -128,10 +128,14 @@ Use **Style → Touch Test** to check where a press registers. Press the **physi
 
 | Mode | Frequency limits | Points |
 | --- | --- | --- |
-| SWR Analyzer and Smith S11 | 50 kHz–1 GHz | 2–501 |
-| Transmission S21 | 50 kHz–1 GHz | 2–101 |
-| Sweep Generator | 50 kHz–270 MHz | 2–501 |
-| Signal Generator | 50 kHz–270 MHz | One frequency |
+| SWR Analyzer and Smith S11 | 10 kHz–2.7 GHz | 2–501 |
+| Transmission S21 | 10 kHz–2.7 GHz | 2–101 |
+| Sweep Generator | 10 kHz–270 MHz | 2–501 |
+| Signal Generator | 10 kHz–270 MHz | One frequency |
+
+**Experimental range since base14.51.** Use **Range > Max Range** to try the full sweep. Existing saved sweeps keep their limits. Earlier builds covered 50 kHz to 1 GHz in analyzer modes. Recalibrate over the range you intend to measure because the clock and gain settings have changed. Check a known standard before relying on the result, especially above 1.5 GHz.
+
+The HW3.1 stock 1.0.5 tuning plan changes transmit harmonics above 280, 840, 1400, 1960 and 2520 MHz. Above 1400 MHz the synthesizer rounds down to multiples of 252 Hz, then 396 Hz above 1960 MHz and 528 Hz above 2520 MHz. Markers and exported data retain the requested grid. Very small steps can therefore repeat the same physical frequency.
 
 **Est. acquisition** is an estimate for a sweep. Display updates and USB transfers can add time. Tap the battery to compare acquisition and chart redraw times. After changing the range, wait for the first complete sweep before capturing a reference or looking for automatic markers.
 
@@ -155,8 +159,8 @@ Choose each step, follow its picture and press **Cal** once the standard is fitt
 
 For SWR and Smith, complete Open, Short and Load. For Transmission, also complete Isolation and Thru. Above 101 points only the one-port steps are available. If the instrument questions a standard, check the connection and retry. The check cannot identify every incorrect fixture.
 
-- **Use Cal** computes and applies the captured correction. **Back** only leaves the page.
-- **Correction partial** means some steps are missing or a new set has not been applied. Check the step list and the correction state. **Correction** switches the computed correction on or off.
+- From base14.53, the guide applies correction automatically when all required steps are accepted, in any order. Look for **Correction on** on the summary page. Earlier builds require **Use Cal**.
+- **Correction partial** means the required steps are incomplete for this mode. Check the step list and the correction state. **Correction** switches the computed correction on or off.
 - **Save Slot → Save 0–6** stores a reusable calibration. Choose an expendable slot. **Load Slot** recalls one. Check the range, point count and correction after recall or restart. The age display may be unknown after a restart.
 - Recalibrate after changing the measurement setup. A saved reference and the [LCR fixture calibration](#fixture-calibration) serve different purposes.
 
@@ -183,6 +187,10 @@ In this example M1 and M2 track dips. M3 stays at 14.175 MHz, so you can watch w
 | Reuse a setup | **Sets → Save 1**, **Save 2** or **Save 3** stores the current setup. **Load** replaces the current markers with the chosen set. |
 
 A manual marker shows **Manual dip** or **Manual peak** when its nearest sample is a local minimum or maximum. Elsewhere it shows **Fixed**. The label can change as the trace moves while the marker frequency stays fixed.
+
+Turn on **Style > Marker Info** for a compact table in the upper right of the landscape chart. Live and reference traces draw over the table so you can follow the curve through the text. Each row uses the marker colour and shows the marker number, frequency in MHz rounded to the nearest kHz, and SWR, reflection magnitude (Smith), or the selected transmission reading. A tilde marks the nearest sweep sample. Select a tag for the full frequency in the footer. **Hide tags** temporarily hides the table too. Portrait Smith keeps its existing impedance list below the plot.
+
+![Optional compact marker table with eight colour-coded readings on a simulated SWR sweep](docs/images/marker-info.png)
 
 Automatic tags cannot be dragged. The search favours distinct valleys and crests, so fewer than the requested number may qualify. Each unmatched automatic marker shows **Searching** in the frequency column until a sweep finds a match. **Off** means the slot is unused. Manual markers also occupy slots. On Smith the search uses reflection magnitude, and on Transmission it uses the selected view.
 
@@ -308,6 +316,18 @@ Set the desired sweep range and sampling on the chart before opening the meter. 
 - **System → Version** shows the build, target, display, sweep size, acquisition and redraw times, battery, preference status and available program, RAM and file space. Only file space is available for exported traces and PNGs.
 - The regular build automatically saves changed preferences, including mode, range, sampling, style and marker settings. Allow a few seconds before switching off. Analysers restart running. Generators restart with output off. Save reusable calibrations and SWR references explicitly.
 
+### Date and time on experimental HW3.2 builds
+
+Choose **System > Date/Time** to see the local date and time at menu entry. Reopen the page to refresh it. If the clock is unset, enter both fields.
+
+1. Choose **Date**, enter eight digits in YYYYMMDD order and press **OK**. For example, 20261213 means 13 December 2026.
+2. Choose **Time**, enter HHMMSS in 24-hour time and press **OK**. For example, 080705 means 08:07:05.
+3. Choose **Set Clock**. Check for **Clock set**. Leaving with **Back** discards uncommitted edits. If the clock cannot be set, check the date and the RTC hardware.
+
+The writable build uses this local clock for new traces and screenshots. Open the drive in your file manager to see each file's modification time. FAT stores seconds in two-second increments without a time zone. Setting the clock leaves earlier files unchanged. A clock without a valid date cannot provide a timestamp.
+
+The diagnostic build can display the clock but cannot set it. HW3.1 has no clock menu. See [HW3.2 development notes](HW3.2.md) for USB clock commands and test status.
+
 ### Mounted drive layout
 
 To open the USB drive, connect a USB data cable, switch the instrument off, then hold the **middle physical button** while switching it on. Release the button when the bootloader appears. Open the new removable drive. Its letter varies by computer. The normal running firmware uses USB serial instead.
@@ -340,6 +360,14 @@ Safely eject the drive, then switch off and on without pressing a button to retu
 ### Save and retrieve trace data
 
 After a completed sweep choose **Sweep → Save Trace**. Files go into `FILE` with numbered names. SWR and Smith save complex S11 in 50 Ω Touchstone format, for example `TR0001.S1P`. Transmission saves frequency in Hz and real and imaginary S21 in a CSV file. These files contain measurement data. To preserve the exact appearance of the display, take a screenshot.
+
+**View on the instrument (base14.57).** Choose **Sweep > Load Trace**. In SWR Analyzer or Smith, select an S1P file to view it in the current mode. In Transmission, select a CSV file to see magnitude or phase according to **View**. The list shows five matching files per page. **Next Page** becomes available when there are more files. **Prev Page** returns to the previous five.
+
+From base14.59, the preview opens with the saved range and step size. A tilde (~) marks an approximate average step when the span does not divide evenly into whole Hz. Tap the plot to show the blue cursor and read the nearest saved point. **Prev Pt** and **Next Pt** step through individual samples. In base14.60, the vertical grid lines on SWR and Transmission previews show frequency in MHz. In landscape the selected frequency and value appear beside the filename, leaving the full chart height available. In portrait Smith they appear below the step size. Smith shows the magnitude of the reflection coefficient. **Back** returns to the file list. Viewing leaves the live sweep settings, calibration, markers and references intact.
+
+![Simulated SWR trace with the first point selected](docs/images/load-trace.png)
+
+The viewer accepts the evenly spaced files produced by **Save Trace**. Other Touchstone and CSV layouts may be rejected. Transmission displays the saved data without subtracting the current zero reference.
 
 Copy saved files from the bootloader drive using steps 2–4 of [Installation](README.md#installation), then safely eject and restart without staging an update. Alternatively, use the running instrument’s USB serial connection.
 

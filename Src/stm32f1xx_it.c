@@ -222,7 +222,9 @@ void DMA1_Channel6_IRQHandler(void)
   /* USER CODE BEGIN DMA1_Channel6_IRQn 0 */
 
   /* USER CODE END DMA1_Channel6_IRQn 0 */
+#ifndef NANOVNA_HW32
   HAL_DMA_IRQHandler(&hdma_tim1_ch3);
+#endif
   /* USER CODE BEGIN DMA1_Channel6_IRQn 1 */
 
   /* USER CODE END DMA1_Channel6_IRQn 1 */
@@ -267,7 +269,14 @@ void TIM4_IRQHandler(void)
   /* USER CODE BEGIN TIM4_IRQn 0 */
 
   /* USER CODE END TIM4_IRQn 0 */
+#ifdef NANOVNA_HW32
+  if(TIM4->SR & TIM_SR_UIF){
+    TIM4->SR=~TIM_SR_UIF;
+    HAL_TIM_PeriodElapsedCallback(&htim4);
+  }
+#else
   HAL_TIM_IRQHandler(&htim4);
+#endif
   /* USER CODE BEGIN TIM4_IRQn 1 */
 
   /* USER CODE END TIM4_IRQn 1 */

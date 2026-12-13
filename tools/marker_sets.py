@@ -32,7 +32,7 @@ def encode(preset):
     if not isinstance(pins, list) or len(pins) != 8:
         raise ValueError("manual_hz requires eight frequencies or nulls in M1–M8 order")
     return [kind | count << 2 | mask << 6,
-            *(0 if hz is None else integer(hz, 50000, 1000000000) for hz in pins)]
+            *(0 if hz is None else integer(hz, 10000, 2700000000) for hz in pins)]
 
 
 def decode(line):

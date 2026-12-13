@@ -52,7 +52,7 @@ def check_channels(elf):
     fw.call('menu_calop_cb',0)
     assert fw.call('cal_guide_open')
     # Accept ordinary magnitude and phase spread, refuse values in the gaps.
-    for standard,center,radius in ((0,.0,.25),(1,1.095,.48),(2,-1.470,.60)):
+    for standard,center,radius in ((0,.0,.14),(1,.63,.27),(2,-.84,.34)):
         for direction in (-1,1,1j,-1j):
             reflection=center+.98*radius*direction
             assert fw.call('cal_capture_guided',standard,1)==1
@@ -65,25 +65,21 @@ def check_channels(elf):
         assert int.from_bytes(fw.read_symbol('cal_step'),'little')==step
         previous=fw.read_symbol('current_props')
         mask=fw.read_symbol('cal_captured')
-        for wrong in ({.00145,1.095,-1.470,.42}-{(.00145,1.095,-1.470)[standard]}):
+        for wrong in ({.00145,.6282,-.8374,.25}-{(.00145,.6282,-.8374)[standard]}):
             reflection=wrong
             fw.call('menu_capture_standard',0)
             assert fw.read_symbol('current_props')==previous
             assert fw.read_symbol('cal_captured')==mask
             assert int.from_bytes(fw.read_symbol('cal_step'),'little')==step
         calls.clear()
-        reflection=(.00145,1.095,-1.470)[standard]
+        reflection=(.00145,.6282,-.8374)[standard]
         fw.call('menu_capture_standard',0)
         assert calls==[(4,0,False)]*104
         start=fw.address('current_props')+16+101*4+standard*101*8
         assert fw.read(start,101*8)==struct.pack('<ff',reflection.real,reflection.imag)*101
     assert int.from_bytes(fw.read_symbol('cal_captured'),'little')==7
-    assert not fw.call('menu_disabled',fw.address('menu_calop'),5)
-    for step in (3,4):
-        fw.call('menu_calop_cb',step)
-        calls.clear()
-        fw.call('menu_capture_standard',0)
-        assert calls==([(4,0,False)]*3 if step==3 else [])+[(4,5,True)]*101
+    assert struct.unpack_from('<H',fw.read_symbol('current_props'),14)[0] & 256
+    # test_cal_guard.py exercises all five guided steps in Transmission mode.
     fw.set_field('ui_mode',0,'B',0)
     fw.set_field('sweep_enabled',0,'B',1)
     fw.call('menu_measurement_cb',2)
