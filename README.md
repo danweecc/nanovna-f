@@ -4,9 +4,22 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector netw
 
 **Only HW3.1 has been tested.** A separate [experimental HW3.2 target](HW3.2.md) is available for development. The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Operating manual](MANUAL.md) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [New in base14.61](#new-in-base1461) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ![SWR Analyzer running a 501-point sweep on a NanoVNA-F HW3.1](docs/images/swr.png)
+
+## New in base14.61
+
+These changes cover the [releases since base14.50](https://github.com/danweecc/nanovna-f/compare/v0.2.0-base14.50...v0.2.0-base14.61).
+
+- **Wider sweeps.** Choose **Sweep > Range > Max Range** to try **10 kHz to 2.7 GHz**. The harmonic and gain settings have changed. Recalibrate after upgrading and check known standards. Accuracy above 1.5 GHz remains unverified. Generators retain their 270 MHz limit.
+- **Guided calibration.** The [calibration guide](MANUAL.md#calibration) checks the connected standard against revised tolerances and automatically applies correction once all required steps are complete.
+- **Marker readings on the chart.** Enable **Style > Marker Info** to see up to eight colour-coded readings in the upper right. The trace draws over the table. [See the marker display](MANUAL.md#markers).
+- **View saved measurements on the instrument.** Open **Sweep > Load Trace** to browse five files per page. SWR and Smith open S1P files. Transmission opens CSV files. Tap a point to inspect it while keeping the live sweep settings and references intact. [How to save and view traces](MANUAL.md#save-and-retrieve-trace-data).
+- **Desktop integration.** USB clients can query `hostscan limits` for the supported sweep range and `info` for the firmware target and clock capabilities.
+- **Experimental DeepVNA 101 HW3.2 support.** The [separate HW3.2 builds](HW3.2.md) support rotary encoder input and clock reading. The writable build adds **System > Date/Time**, USB clock setting and timestamps for saved traces and screenshots. Only HW3.1 has been tested on a physical instrument.
+
+![Saved SWR trace preview with frequency ticks, range and step size, using simulated data](docs/images/load-trace.png)
 
 ## What you can do
 
@@ -23,7 +36,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 
 ## Compared to 1.0.5
 
-| Feature | Original firmware 1.0.5 | This project · base14.41 |
+| Feature | Original firmware 1.0.5 | This project · base14.61 |
 | --- | --- | --- |
 | Measurement layout | Up to four traces with independent formats, scales and channels | One main measurement at a time, with optional comparison traces |
 | SWR and Smith sampling | 51, 101, 201 or 301 points | **2–501 points** or choose the frequency step |
@@ -104,6 +117,22 @@ python tools/build.py --sdk ../STM32CubeF1
 
 The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `bin` directory if needed. The diagnostic `--read-only-storage` build disables persistent writes. See [development notes](DEVELOPMENT.md#build-and-verify) and [hardware tests](HARDWARE-TEST.md).
 
+## Memory limits
+
+**Less than 1% of program flash remains in either writable build.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
+
+| base14.61 build | Firmware size | Program flash free | RAM unassigned |
+| --- | ---: | ---: | ---: |
+| HW3.1 | 162,572 B | 1,268 B (0.77%) | 5,964 B (9.10%) |
+| HW3.2 experimental | 162,748 B | 1,092 B (0.67%) | 6,080 B (9.28%) |
+| HW3.2 diagnostic | 155,556 B | 8,284 B (5.06%) | 6,156 B (9.39%) |
+
+The diagnostic build omits write features. The RAM figures come from the linker after reserving the FreeRTOS heap and main stack. Individual tasks can still exhaust their own stacks.
+
+A smaller number formatter and shared display and USB buffers recovered space for the trace viewer. Since base14.57, the HW3.1 flash margin has fallen from 1,748 to 1,268 bytes. Larger features will likely require further code reductions. For example, another 501-point capture buffer would consume 2,016 bytes, about one third of the remaining HW3.1 RAM.
+
+Contributors should check both writable builds and measure task stack margins under load before adding large buffers, fonts or libraries. The [memory review](MEMORY-REVIEW.md) explains the earlier optimizations and hardware measurements.
+
 ## USB tools and marker sets
 
 Use the instrument in **normal operating mode** with a USB data cable. Close other programs using its serial port. Run the examples from the firmware source folder and replace `COM10` with your port, such as `/dev/ttyACM0` on Linux.
@@ -160,7 +189,7 @@ Use zero for a slot without a manual frequency. Bits 0–1 of `flags` select dip
 
 ## Desktop software compatibility
 
-**NanoVNA-Saver v0.7.3 live sweeps require base14.37 or later.** Earlier builds could identify themselves but lacked the `scan` command. Start in SWR Analyzer, Smith or Transmission, close other serial clients and select the instrument in Saver. Through base14.50, keep the range within **50 kHz to 1 GHz**. The base14.51 firmware accepts 10 kHz to 2.7 GHz over USB. Desktop applications may impose their own limits. Measurement accuracy above the documented 1.5 GHz range remains unverified.
+**NanoVNA-Saver v0.7.3 live sweeps require base14.37 or later.** Earlier builds could identify themselves but lacked the `scan` command. Start in SWR Analyzer, Smith or Transmission, close other serial clients and select the instrument in Saver. Through base14.50, keep the range within **50 kHz to 1 GHz**. From base14.51, the firmware accepts 10 kHz to 2.7 GHz over USB. Desktop applications may impose their own limits. Measurement accuracy above the documented 1.5 GHz range remains unverified.
 
 On HW3.1 we ran the tagged [NanoVNA-F driver](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/Hardware/NanoVNA.py) and [sweep reader](https://github.com/NanoVNA-Saver/nanovna-saver/blob/v0.7.3/src/NanoVNASaver/SweepWorker.py) over USB without the graphical interface. Detection and 11-, 51- and 101-point segments returned matching frequency, S11 and S21 counts. A 101-point segment from 50 kHz to 1 GHz took 2.72 seconds including USB readback.
 
