@@ -43,6 +43,8 @@ static const properties_t *slot(int id)
   return (const properties_t *)(SLOT_START + (unsigned)id * SLOT_SIZE);
 }
 
+const void *cal_slot_address(int id){return slot(id);}
+
 static int valid_config(const config_t *p)
 {
   return p->magic == CONFIG_MAGIC && checksum(p, sizeof(*p)) == 0 &&
@@ -248,7 +250,7 @@ int caldata_save(int id)
   if(antenna_dense_count){
     unsigned bytes=antenna_encode_slot(lcd_buffer);
     if(bytes!=SLOT_SIZE || write_record((uint32_t)dest,lcd_buffer,bytes))return -1;
-    lastsaveid=id;
+    lastsaveid=id;cal_source=id+1;
     return 0;
   }
   /* Preserve active coefficients before erasing a recalled slot. */
@@ -261,7 +263,7 @@ int caldata_save(int id)
   if (!valid_properties(&current_props) ||
       write_record((uint32_t)dest, &current_props, sizeof current_props)) return -1;
   active_props = (properties_t *)dest;
-  lastsaveid = id;
+  lastsaveid = id;cal_source=id+1;
   return 0;
 #endif
 }
@@ -271,7 +273,7 @@ int caldata_recall(int id)
   const properties_t *src = slot(id);
   if(src && ((uint32_t)src->magic==ANTENNA_SLOT_MAGIC || (uint32_t)src->magic==OLD_ANTENNA_SLOT_MAGIC)){
     if(!antenna_decode_slot(src))return -1;
-    lastsaveid=id;return 0;
+    lastsaveid=id;cal_source=id+1;return 0;
   }
   if (!valid_properties(src)) return -1;
   cal_forget_age();
@@ -298,7 +300,7 @@ int caldata_recall(int id)
   }
   uistat.current_trace = selected < 0 ? 0 : selected;
   active_props = (properties_t *)src;
-  lastsaveid = id;
+  lastsaveid = id;cal_source=id+1;
   return 0;
 }
 
@@ -321,6 +323,7 @@ int clear_all_config_prop_data(void)
   if (HAL_FLASH_Unlock() != HAL_OK) goto done;
   for (uint32_t page = STORAGE_START; page < STORAGE_END; page += FLASH_PAGESIZE)
     if (erase_page(page)) goto lock;
+  cal_source=0;
   result = 0;
 lock:
   HAL_FLASH_Lock();

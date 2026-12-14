@@ -1,10 +1,10 @@
 # NanoVNA-F operating manual
 
-**Base14.61** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
+**Base14.66** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
 
-The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The marker list, Style menus, sampling, saved traces, Smith, Transmission, LCR and date/time examples use base14.61. Earlier illustrations may differ in small details.
+The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The [Auto Cal](#auto-cal) examples use base14.66. Earlier illustrations may differ in small details.
 
-[User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [Sweep generator](#sweep-generator) · [LCR](#lcr-meter) · [Saved traces](#save-and-retrieve-trace-data) · [HW3.2 clock](#date-and-time-on-experimental-hw32-builds) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
+[User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [LCR](#lcr-meter) · [Saved traces](#save-and-retrieve-trace-data) · [HW3.2 clock](#date-and-time-on-experimental-hw32-builds) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
 
 ## Quick start
 
@@ -25,15 +25,15 @@ The example above has two references and three markers. Some shortcuts only appe
 
 | Screen area | Tap here | What happens |
 | --- | --- | --- |
-| Top left | **SWR Analyzer**, **Smith Chart**, **Transmission** or a source title | Opens **Mode**. Choose **Utilities** for the two generators and the LCR meter. |
+| Top left | **SWR Analyzer**, **Smith Chart**, **Transmission** or a source title | Opens **Mode**. Choose **Utilities** for the signal generator and the LCR meter. |
 | Top centre | Battery icon | Opens **Version** with voltage, firmware, timing and free space. |
 | Top right, SWR only | **– A** or **– B** | Toggles that reference. In the example A is visible as a dotted line. B is grey and hidden. Tapping B shows it again. |
-| Far top right | ⏸ or ▶ button | Pauses or resumes a measurement. **RUNNING** is green and **PAUSED** blinks red. Tap the icon, not the status text. In either generator the button starts or stops RF output. |
+| Far top right | ⏸ or ▶ button | Pauses or resumes a measurement. **RUNNING** is green and **PAUSED** blinks red. Tap the icon, not the status text. In Signal Generator the button starts or stops RF output. |
 | Left edge, SWR only | Vertical scale numbers | Opens **SWR Scale**. Choose a preset or enter custom limits. |
 | Plot | A coloured marker tag | Selects the marker for the readout. Drag a solid manual tag to move it. An outlined automatic tag stays under automatic control. |
 | Plot | Unoccupied chart space | Opens the current mode’s main menu. Tap **Style** for [display options](#style-menu). |
 | Below the plot | Frequency tick labels or **Frequency (MHz)** | Opens **Range** directly. To change point count, use **Sweep → Sampling** instead. |
-| Bottom left | Active marker readout, e.g. **M3 12.500 000 MHz** | Opens the [marker list](#markers). In portrait Smith, tap a populated row below the chart to select that marker and open the list. |
+| Bottom left | Active marker readout, e.g. **M3 12.500 000 MHz** | Opens the [marker list](#markers). |
 | Bottom right | **Hide tags** or **Show tags** | Hides or restores the chart tags without clearing the markers. This button appears when markers exist. |
 | Far bottom right | **Markers** | Opens the marker list even if every marker is off. Tap an enabled row to select it without leaving the list. |
 
@@ -62,8 +62,8 @@ Tap an empty part of a measurement screen and choose **Style**. The available co
 
 | SWR Analyzer | Smith S11 | Transmission S21 |
 | --- | --- | --- |
-| ![SWR Style menu with Ham Bands and Marker Info](docs/images/style-swr.png) | ![Smith Style menu with Orientation and Touch Test](docs/images/style-smith.png) | ![Transmission Style menu](docs/images/style-s21.png) |
-| Line type, SWR scale, theme, ham bands and marker info | Line type, theme, orientation, touch test and marker info | Line type, theme, ham bands and marker info |
+| ![SWR Style menu with Ham Bands and Marker Info](docs/images/style-swr.png) | ![Smith Style menu with Touch Test and Marker Info](docs/images/style-smith.png) | ![Transmission Style menu](docs/images/style-s21.png) |
+| Line type, SWR scale, theme, ham bands and marker info | Line type, theme, touch test and marker info | Line type, theme, ham bands and marker info |
 
 **Marker Info** adds a [table of readings](#markers) to the landscape chart. **Ham Bands** includes 30 m, 17 m and 12 m. These bands no longer have a separate switch.
 
@@ -117,13 +117,7 @@ On SWR and Transmission, tap **Style → Ham Bands** to show or hide the 160, 80
 
 Highlighting leaves the sweep endpoints unchanged. To change the sweep itself, choose **Sweep → Range → Bands**.
 
-### Smith orientation
-
-Only **Smith S11** offers **Style → Orientation**. Choose **Portrait** and hold the instrument with the ports at the top. The marker table moves below the chart and menu buttons appear at the bottom in two columns. To switch back, tap empty chart space, then **Style → Orientation → Landscape**.
-
-| Landscape with the orientation menu | Portrait with the marker table |
-| --- | --- |
-| ![Orientation menu with Landscape active](docs/images/style-orientation.png) | ![Portrait Smith chart showing M3 below the plot](docs/images/portrait.png) |
+### Smith touch test
 
 Use **Style → Touch Test** to check where a press registers. Press the **physical middle button** to exit. If touches land in the wrong place, use **SWR Analyzer → System → Config → Touch Cal**.
 
@@ -143,7 +137,6 @@ Use **Style → Touch Test** to check where a press registers. Press the **physi
 | --- | --- | --- |
 | SWR Analyzer and Smith S11 | 10 kHz–2.7 GHz | 2–501 |
 | Transmission S21 | 10 kHz–2.7 GHz | 2–101 |
-| Sweep Generator | 10 kHz–270 MHz | 2–501 |
 | Signal Generator | 10 kHz–270 MHz | One frequency |
 
 **Experimental range since base14.51.** Use **Range > Max Range** to try the full sweep. Existing saved sweeps keep their limits. Earlier builds covered 50 kHz to 1 GHz in analyzer modes. Recalibrate over the range you intend to measure because the clock and gain settings have changed. Check a known standard before relying on the result, especially above 1.5 GHz.
@@ -170,12 +163,42 @@ Choose each step, follow its picture and press **Cal** once the standard is fitt
 | **Isolation** · Transmission | Terminate both ports separately with 50 Ω loads. |
 | **Thru** · Transmission | Remove the loads and join the two measurement ends directly. |
 
-For SWR and Smith, complete Open, Short and Load. For Transmission, also complete Isolation and Thru. Above 101 points only the one-port steps are available. If the instrument questions a standard, check the connection and retry. The check cannot identify every incorrect fixture.
+For SWR and Smith, complete Open, Short and Load. For Transmission, also complete Isolation and Thru. Above 101 points only the one-port steps are available.
+
+### Checking the standards
+
+Both guided calibration and **LCR > Fixture Cal** take three quick readings on Port 1 at 1 MHz. This check is independent of the sweep range or meter frequency. The instrument uses the selected frequencies for the calibration itself.
+
+![Warning for a stable load reading outside the usual range](docs/images/cal-warning.png)
+
+- **Retry** measures again. Check the connection and the standard first.
+- **Accept Anyway** is available only for a stable, plausible reading outside the usual range. Use it only if you have verified the standard. The instrument measures again and checks the new reading before accepting it. This decision applies once.
+- **Back** cancels the attempt and keeps the previous captures.
+
+The instrument compares each new standard with the others in the same set, in any order. Open and Short must point in opposing directions. The magnitude of the Load reflection must be less than half that of both Open and Short. Conflicting standards, obvious mix-ups and unstable readings cannot be overridden. If a conflict persists, recheck the earlier standards too. These checks cannot identify every incorrect connection.
+
+### Applying and saving sweep calibration
 
 - The guide applies correction automatically when all required steps are accepted, in any order. Look for **Correction on** on the summary page. Only builds before base14.53 require **Use Cal** after a complete calibration.
 - **Correction partial** means the required steps are incomplete for this mode. Check the step list and the correction state. **Correction** switches the computed correction on or off.
 - **Save Slot → Save 0–6** stores a reusable calibration. Choose an expendable slot. **Load Slot** recalls one. Check the range, point count and correction after recall or restart. The age display may be unknown after a restart.
 - Recalibrate after changing the measurement setup. A saved reference and the [LCR fixture calibration](#fixture-calibration) serve different purposes.
+
+### Auto Cal
+
+**Cal > Auto Cal** is on by default. The writable firmware remembers this switch. It takes effect on the next change of range or point count, including a band preset or a change of step. It leaves your chosen sweep, markers and display settings in place.
+
+| Calibration menu | Interpolated correction on the chart |
+| --- | --- |
+| ![Auto Cal enabled in the calibration menu](docs/images/auto-cal.png) | ![Amber CAL 3 INT beside the battery](docs/images/auto-cal-chart.png) |
+
+- **CAL 2** in green means slot 2 matches every frequency in the sweep. **CAL** without a number means correction is active without an identified slot, for example after a fresh calibration.
+- **CAL 3 INT** in amber means the instrument used slot 3 to calculate coefficients for a different grid. Extra sweep points do not add measurements to the original calibration.
+- **UNCAL** in red means correction is off. Check that a complete saved calibration covers the entire requested range.
+
+Auto Cal checks slots 0 to 6. It prefers an exact grid, then the smallest frequency spacing among slots covering the whole range. A tie goes to the lower slot number. SWR and Smith require Open, Short and Load. Transmission also requires Isolation and Thru. Auto Cal skips previously interpolated copies and never extends a calibration beyond its endpoints.
+
+**Load Slot** still recalls the saved range and point count. Turn Auto Cal off if your slots use different cables or fixtures. The instrument cannot detect which setup is connected. With Auto Cal off, changing the grid clears the working correction. Use **Load Slot** or recalibrate. The LCR fixture presets stay independent.
 
 ## Markers
 
@@ -207,7 +230,7 @@ In the left example, **Auto M3** is the action available for M3. Its current typ
 
 A manual marker shows **Manual dip** or **Manual peak** when its nearest sample is a local minimum or maximum. Elsewhere it shows **Fixed**. The label can change as the trace moves while the marker frequency stays fixed.
 
-Turn on **Style > Marker Info** for a compact table in the upper right of the landscape chart. Live and reference traces draw over the table so you can follow the curve through the text. Each row uses the marker colour and shows the marker number, frequency in MHz rounded to the nearest kHz, and SWR, reflection magnitude (Smith), or the selected transmission reading. A tilde marks the nearest sweep sample. Select a tag for the full frequency in the footer. **Hide tags** temporarily hides the table too. Portrait Smith keeps its existing impedance list below the plot.
+Turn on **Style > Marker Info** for a compact table in the upper right of the landscape chart. Live and reference traces draw over the table so you can follow the curve through the text. Each row uses the marker colour and shows the marker number, frequency in MHz rounded to the nearest kHz, and SWR, reflection magnitude (Smith), or the selected transmission reading. A tilde marks the nearest sweep sample. Select a tag for the full frequency in the footer. **Hide tags** temporarily hides the table too.
 
 ![Optional compact marker table with eight colour-coded readings on a simulated SWR sweep](docs/images/marker-info.png)
 
@@ -233,7 +256,7 @@ Use a new filename for each export. The JSON file lists M1 through M8 in order. 
 
 ![Live 501-point SWR sweep captured on HW3.1](docs/images/swr.png)
 
-This hardware capture spans 50 kHz to 1 GHz. To try the wider experimental range in base14.61, choose **Sweep > Range > Max Range** and recalibrate.
+This hardware capture spans 50 kHz to 1 GHz. To try the wider experimental range, choose **Sweep > Range > Max Range** and recalibrate.
 
 **Mode → SWR Analyzer** measures reflection at **Port 1**. Use it to find the frequency where an antenna presents the best match to 50 Ω. A lower SWR is a closer match. SWR alone cannot tell you how efficiently the antenna radiates.
 
@@ -263,7 +286,7 @@ If Capture is unavailable, let a complete sweep finish on the current range. **S
 - The upper half is inductive, the lower half capacitive. Short is on the left and open on the right.
 - Place a manual marker at the frequency of interest. Here M3 shows 55.3 Ω with nearly zero reactance. To identify the best match automatically, search for a dip in reflection magnitude.
 
-See [Smith orientation](#smith-orientation) for the landscape and portrait layouts, marker table and touch test.
+Smith uses the 800 × 480 landscape display. Older portrait sessions reopen in landscape. Choose **Style → Marker Info** for a compact table or [Touch Test](#smith-touch-test) to check the touchscreen.
 
 ## Transmission S21
 
@@ -292,18 +315,7 @@ Zero requires the same start, stop, point count and calibration status. If it is
 2. Open **Frequency**, enter the value and tap the unit. The example uses **14 → MHz**.
 3. Choose **Start Output** or tap ▶. Verify **Output On**. Stop with **Stop Output** or ⏸ before disconnecting.
 
-Both generators start off after selection or restart. Closing a settings menu leaves the signal running. Changing mode stops the generator. An analyser or the LCR meter can then generate its own measurement signal, so changing mode does not guarantee a silent Port 1.
-
-## Sweep Generator
-
-**Mode → Utilities → Sweep Generator** repeatedly steps the Port 1 signal across a chosen range. Use an external receiver or instrument to observe the response. For a response plotted on the NanoVNA-F itself, use [Transmission S21](#transmission-s21).
-
-![Sweep source from 14 to 14.35 MHz with 101 points and a 2 ms step time](docs/images/sweep-source.png)
-
-1. With output off, choose **Sweep → Range** and **Sweep → Sampling**. Check both endpoints.
-2. Set **Sweep → Speed** to an integer from **2 to 1,000 ms per point**. **Sampling → Step** is frequency spacing. **Speed** is time per point.
-3. Check **Target sweep**. At 101 points and 2 ms per point, the target is 202 ms. Retuning and other work can make the actual sweep longer.
-4. Use **Start Output** and **Stop Output** as for the signal generator. The play and pause icons do the same job.
+The signal generator starts with output off after selection or restart. Closing a settings menu leaves the signal running. Changing mode stops the generator. An analyser or the LCR meter can then generate its own measurement signal, so changing mode does not guarantee a silent Port 1.
 
 ## LCR Meter
 
@@ -320,7 +332,7 @@ Both generators start off after selection or restart. Closing a settings menu le
 
 This calibration accounts for the fixture at a single test frequency. The sweep calibration covers a frequency range. Check the **Correction** row to see which correction the meter is using.
 
-With the meter running, open **Fixture Cal**. Leave the fixture terminals open and tap **Open**. Short the terminals and tap **Short**. Fit a known 50 Ω load at the terminals and tap **50 Ω**. Wait for each capture to be accepted. Remove the standard before measuring a component.
+With the meter running, open **Fixture Cal**. Leave the fixture terminals open and tap **Open**. Short the terminals and tap **Short**. Fit a known 50 Ω load at the terminals and tap **50 Ω**. Wait for each capture to be accepted. See [Checking the standards](#checking-the-standards) if a warning appears. Remove the standard before measuring a component.
 
 The three presets have independent persistent calibrations. A complete set is saved automatically for the selected preset. Repeat for each preset you use. A custom frequency has no dedicated persistent slot. **Reset** clears the current fixture calibration. Recalibrate if the fixture changes.
 
@@ -332,10 +344,10 @@ Set the desired sweep range and sampling on the chart before opening the meter. 
 
 ### Display and saved settings
 
-- See the [Style menu](#style-menu) for theme previews, trace width, smoothing, SWR limits, band highlights and Smith orientation.
+- See the [Style menu](#style-menu) for theme previews, trace width, smoothing, SWR limits, band highlights and the Smith touch test.
 - From SWR, **System → Config** provides **LCD Brightness**, **Touch Cal** and **Touch Test**. Follow the targets during calibration. Press the physical middle button to leave the touch test. **System → Port Config** selects S11 reflection or S21 through for the trace. For the dedicated analyser screens, use **Mode**.
 - **System → Version** shows the build, target, display, sweep size, acquisition and redraw times, battery, preference status and available program, RAM and file space. Only file space is available for exported traces and PNGs.
-- The regular build automatically saves changed preferences, including mode, range, sampling, style and marker settings. Allow a few seconds before switching off. Analysers restart running. Generators restart with output off. Save reusable calibrations and SWR references explicitly.
+- The regular build automatically saves changed preferences, including mode, range, sampling, style and marker settings. Allow a few seconds before switching off. Analysers restart running. Signal Generator restarts with output off. If you upgrade from a saved Sweep Generator session, Signal Generator opens at the former start frequency with output off. Save reusable calibrations and SWR references explicitly.
 
 ### Date and time on experimental HW3.2 builds
 
@@ -390,13 +402,13 @@ After a completed sweep choose **Sweep → Save Trace**. Files go into `FILE` wi
 
 1. Choose **Sweep > Load Trace**. SWR and Smith list S1P files, so you can view the same reflection measurement in either mode. Transmission lists CSV files. Set **View** to log magnitude or phase before opening the file.
 2. Tap a filename. Each page holds five matching files. A sixth file enables **Next Page**. **Prev Page** returns to the earlier files.
-3. Check **Range** and **Step** below the plot. A tilde (~) marks an approximate average when the span does not divide evenly into whole Hz. The vertical grid lines on SWR and Transmission show frequency in MHz.
+3. The preview opens without a selected point. Check **Range** and **Step** below the plot. A tilde (~) marks an approximate average when the span does not divide evenly into whole Hz. The vertical grid lines on SWR and Transmission show frequency in MHz.
 
 | Choose a file | Check the saved range and spacing |
 | --- | --- |
 | ![S11 file browser with TR0001.S1P and inactive paging controls](docs/images/trace-files.png) | ![Saved sweep from 0.010 to 2700 MHz before selecting a point](docs/images/load-trace.png) |
 
-4. Tap the plot. The blue cursor moves to the nearest saved sample. **Prev Pt** and **Next Pt** step through adjacent samples. In landscape, the reading appears beside the filename. Portrait Smith shows it below the step size. The Smith preview reports the magnitude of the reflection coefficient.
+4. Tap the plot. The blue cursor moves to the nearest saved sample. **Prev Pt** and **Next Pt** step through adjacent samples. The reading appears beside the filename. The Smith preview reports the magnitude of the reflection coefficient.
 5. Press **Back** to return to the file list. The live range, calibration, markers and references stay unchanged.
 
 ![Selected sample at 5.409980 MHz and SWR 7.35 in the preview header](docs/images/trace-point.png)
@@ -438,7 +450,7 @@ With the firmware running normally and the Python packages above installed, open
 python tools/capture_usb.py --port COM10 screen.png
 ```
 
-Choose a fresh filename. Wait for **checksum OK** before using the controls. The command reads the current display, saves a PNG on the computer and leaves the instrument’s files and run/pause setting unchanged. A transfer can occupy the instrument for several seconds. Close a numeric editor if the command is waiting. Landscape images are 800 × 480 and portrait images are 480 × 800.
+Choose a fresh filename. Wait for **checksum OK** before using the controls. The command reads the current display, saves a PNG on the computer and leaves the instrument’s files and run/pause setting unchanged. A transfer can occupy the instrument for several seconds. Close a numeric editor if the command is waiting. Screenshots are 800 × 480 pixels.
 
 **Repeated USB captures**
 

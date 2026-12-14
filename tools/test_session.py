@@ -8,6 +8,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
 files = {}
 def boot(settings=None):
     f = Firmware(sys.argv[1])
+    for addr in (0x60000000,0x60020000):f.cpu.mem_map(addr,4096)
     if settings is not None:
         f.cpu.mem_write(0x08075000,settings)
     def io():
@@ -28,9 +29,7 @@ def boot(settings=None):
 
 f = boot()
 f.set_field('config', 31, 'B', 2)
-f.set_field('smith_portrait',0,'B',1)
 f.set_field('highlight_ham',0,'B',1)
-f.set_field('generator_step_ms',0,'I',37)
 f.call('antenna_set_grid', 1000000, 30000000, 501)
 f.set_field('antenna_auto_count', 0, 'B', 7)
 f.set_field('sweep_enabled', 0, 'B', 0)
@@ -42,7 +41,7 @@ tags = 8 + len(f.read_symbol('config')) + 12 + 2 + 2 + 7
 assert saved[tags] & 12 == 4
 for flags in (0, 4, 8, 12):
     record = bytearray(saved)
-    record[tags] = (record[tags] & ~12) | flags
+    record[tags] = (record[tags] & ~12) | flags | 2  # old portrait bit
     checksum = 2166136261
     for byte in record[:-4]:
         checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
@@ -54,9 +53,7 @@ f = boot()
 assert f.call('antenna_points') == 501 and f.call('antenna_frequency', 500) == 30000000
 assert f.read_symbol('antenna_auto_count') == bytes([7]) and f.read_symbol('sweep_enabled') == bytes([1])
 assert f.read_symbol('config')[31] == 2
-assert f.read_symbol('smith_portrait')==bytes([1])
 assert f.read_symbol('highlight_ham')==bytes([1])
-assert f.read_symbol('generator_step_ms')==struct.pack('<I',37)
 f.call('session_poll', 1)
 assert len(files) == 1
 f.set_field('sweep_enabled', 0, 'B', 0)
@@ -116,15 +113,15 @@ def move(event, start, expected):
 move(0x20,0,4)
 move(0x10,4,0)
 move(0x20,-1,4)
-# Centre-button actions keep the active submenu and focus. The ninth
+# Centre-button actions keep the active submenu and focus. The tenth
 # Auto Count button participates in wraparound and exits a direct menu.
 f.set_field('ui_mode',0,'B',1)
 f.set_field('menu_stack',0,'<I',f.address('antenna_kind_items'))
 move(1,1,1)
 assert f.read_symbol('ui_mode')[0]==1 and f.read_symbol('antenna_auto_kind')[0]==1
 f.set_field('menu_stack',0,'<I',f.address('antenna_count_items'))
-move(0x20,0,8)
-move(0x10,8,0)
+move(0x20,0,9)
+move(0x10,9,0)
 move(1,7,7)
 assert f.read_symbol('ui_mode')[0]==1 and f.read_symbol('antenna_auto_count')[0]==7
 f.set_field('menu_stack',0,'<I',f.address('antenna_marker_items'))
@@ -132,7 +129,7 @@ move(1,5,5)
 assert f.read_symbol('ui_mode')[0]==1 and not f.call('antenna_has_markers')
 assert f.call('antenna_fix_marker',0,f.call('antenna_frequency',0))
 f.set_field('menu_stack',0,'<I',f.address('antenna_remove_items'))
-move(1,0,7)
+move(1,0,8)
 assert f.read_symbol('ui_mode')[0]==1 and not f.call('antenna_has_markers')
 assert f.call('antenna_fix_marker',0,f.call('antenna_frequency',0))
 releases = []
@@ -235,12 +232,11 @@ f.call('mode_output')
 assert f.read_symbol('rf_output_mask')==bytes([255])
 
 # Old records persisted active generator output. Even a valid, checksummed
-# enabled record must restore its frequency and speed with RF disabled.
+# enabled record must restore its start frequency in CW with RF disabled.
 for mode in (4,5):
     files.clear()
     f=boot()
     f.set_field('instrument_mode',0,'B',mode)
-    f.set_field('generator_step_ms',0,'I',43)
     f.set_field('sweep_enabled',0,'B',1)
     assert f.call('antenna_set_grid',7_000_000,7_300_000,101)
     f.call('session_poll',1)
@@ -248,14 +244,14 @@ for mode in (4,5):
     enable=8+len(f.read_symbol('config'))+12+2+2+1
     assert record[enable]==0
     record[enable]=1
+    struct.pack_into("<I",record,len(record)-12,43)  # old sweep speed
     check=2166136261
     for byte in record[:-4]:check=((check^byte)*16777619)&0xffffffff
     struct.pack_into('<I',record,len(record)-4,check)
     files[1]=bytes(record)
     f=boot()
-    assert f.read_symbol('instrument_mode')[0]==mode
+    assert f.read_symbol('instrument_mode')[0]==4
     assert f.call('antenna_frequency',0)==7_000_000
-    assert f.read_symbol('generator_step_ms')==struct.pack('<I',43)
     assert not f.read_symbol('sweep_enabled')[0]
     f.hooks[f.address('si5351_enable_output')&~1]=lambda:0
     f.call('mode_output')
@@ -316,7 +312,6 @@ for version,removed in [(3,8),(2,84),(1,84+96)]:
     assert f.call('antenna_points')==501 and bool(f.call('marker_set_used',0))==(version>=2)
     assert f.call('antenna_frequency',0)==1_000_000
     assert f.read_symbol('fixture_mask')[0]==(7 if version==3 else 0)
-    assert f.read_symbol('generator_step_ms')==struct.pack('<I',2)
     assert not f.call('lcr_open')
 f.call('marker_set_action',3)
 assert boot().call('marker_set_used',0)

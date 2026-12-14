@@ -10,6 +10,8 @@ def check_channels(elf):
     fw=Firmware(elf)
     fw.hooks[fw.address('si5351_enable_output')&~1]=lambda:0
     for name in ('HAL_GPIO_WritePin','ui_process','osRecursiveMutexWait','osRecursiveMutexRelease'):
+        if name not in fw.symbols:
+            name, = [key for key in fw.symbols if key.startswith(name+'.')]
         fw.hooks[fw.address(name)&~1]=lambda:0
     calls=[]
     reflection=.2+0j
@@ -66,9 +68,13 @@ def check_channels(elf):
         previous=fw.read_symbol('current_props')
         mask=fw.read_symbol('cal_captured')
         for wrong in ({.00145,.6282,-.8374,.25}-{(.00145,.6282,-.8374)[standard]}):
+            depth=fw.read_symbol('menu_current_level')
             reflection=wrong
             fw.call('menu_capture_standard',0)
             assert fw.read_symbol('current_props')==previous
+            if fw.read_symbol('menu_current_level')!=depth:
+                assert wrong==.25
+                fw.call('menu_invoke',2)  # dismiss the outlier warning
             assert fw.read_symbol('cal_captured')==mask
             assert int.from_bytes(fw.read_symbol('cal_step'),'little')==step
         calls.clear()
@@ -104,7 +110,7 @@ def check(elf, writable):
         i=len(seen)
         hz=fw.cpu.reg_read(UC_ARM_REG_R0)
         if hz==1_000_000:
-            z=(.00145-.0001j,1.095+.0004j,-1.470+.0006j)[standard]
+            z=(.00145-.0001j,.6282+.0004j,-.8374+.0006j)[standard]
             fw.cpu.mem_write(fw.cpu.reg_read(UC_ARM_REG_R3),struct.pack('<ff',z.real,z.imag))
             return 0
         assert hz==grid[i]
@@ -131,6 +137,8 @@ def check(elf, writable):
             return 0
         return callback
     for symbol,event in [('osRecursiveMutexWait','lock'),('osRecursiveMutexRelease','unlock'),('CDC_Transmit_FS','report')]:
+        if symbol not in fw.symbols:
+            symbol, = [key for key in fw.symbols if key.startswith(symbol+'.')]
         fw.hooks[fw.address(symbol)&~1]=record(event)
     fw.hooks[fw.address('acquire_point')&~1]=interrupt
     argv=fw.address('lcd_buffer')+4096-16

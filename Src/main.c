@@ -612,6 +612,16 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
+#ifdef NANOVNA_HW32
+  /* Stock HW3.2 configures PA15 low with PA8 until battery sampling. */
+  HAL_GPIO_WritePin(BAT_CONTROL_GPIO_Port,BAT_CONTROL_Pin,GPIO_PIN_RESET);
+  GPIO_InitStruct.Pin=BAT_CONTROL_Pin;
+  GPIO_InitStruct.Mode=GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull=GPIO_NOPULL;
+  GPIO_InitStruct.Speed=GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(BAT_CONTROL_GPIO_Port,&GPIO_InitStruct);
+#endif
+
   /*Configure GPIO pin : LED1_Pin */
   GPIO_InitStruct.Pin = LED1_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;

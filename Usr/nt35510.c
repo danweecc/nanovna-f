@@ -84,19 +84,9 @@ void WriteData(uint16_t dat)
   *(__IO uint16_t *)(BANK1_LCD_D) = dat;
 }
 
-uint8_t panel_portrait;
 /* One bit per tile row/column. Capture reads never mark a display write. */
-uint32_t capture_dirty[25];
+uint32_t capture_dirty[VIEW_HEIGHT/32];
 unsigned capture_sequence;
-
-void lcd_orientation(int portrait)
-{
-  if(panel_portrait==portrait)return;
-  WriteComm(0x3600);
-  WriteData(portrait?0x00:0x60);
-  panel_portrait=portrait;
-  memset(capture_dirty,0xff,sizeof capture_dirty);
-}
 
 /*
 =======================================
@@ -136,8 +126,7 @@ void lcd_capture_window(unsigned width,unsigned height)
   set_window(0,width-1,0,height-1);
 }
 
-/* HW3.1 NT35510 on a 16-bit bus. Address pixels explicitly so both
- * MADCTL orientations are read in visible row order. */
+/* HW3.1 NT35510 on a 16-bit bus. Read pixels in visible row order. */
 uint16_t get_point(uint16_t x,uint16_t y)
 {
   WriteComm(0x2a00);WriteData(x>>8);
@@ -151,7 +140,7 @@ uint16_t get_point(uint16_t x,uint16_t y)
 
 static void set_block(uint16_t xs,uint16_t xe,uint16_t ys,uint16_t ye)
 {
-  unsigned cols=panel_portrait?15:25,rows=panel_portrait?25:15;
+  unsigned cols=VIEW_WIDTH/32,rows=VIEW_HEIGHT/32;
   if(capture_sequence && xs/32<cols && ys/32<rows && xs<=xe && ys<=ye){
     unsigned end=xe/32<cols ? xe/32+1 : cols;
     uint32_t mask=((1u<<end)-1) & (~0u<<(xs/32));

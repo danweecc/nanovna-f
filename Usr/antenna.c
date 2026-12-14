@@ -13,7 +13,7 @@
 #define BOTTOM ANTENNA_PLOT_BOTTOM
 #define TILE 32
 #define COLS ((PANEL_WIDTH+TILE-1)/TILE)
-#define ROWS ((PANEL_WIDTH+TILE-1)/TILE)
+#define ROWS ((PANEL_HEIGHT+TILE-1)/TILE)
 #define BACK 0x10c4
 #define STATUS_GREEN 0x67d2
 #define WARNING_RED 0xf986
@@ -60,7 +60,7 @@ static int last_width;
 static int axis_low = 10, axis_high = 40;
 unsigned antenna_low = 10, antenna_high = 50;
 uint8_t antenna_auto_kind, antenna_auto_count, antenna_sinc, antenna_thin, antenna_scale;
-uint32_t antenna_sweep_ms, generator_step_ms=2;
+uint32_t antenna_sweep_ms;
 static unsigned timed_points = 101;
 const uint16_t antenna_marker_colors[MARKER_COUNT] = {
   0x5dff, 0xfca0, 0xb39f, 0x67d2, 0xfc58, 0xff8b, 0xffff, 0xf986
@@ -70,7 +70,7 @@ extern uint8_t ui_mode;
 extern int antenna_panel_open(void);
 extern int reference_file(int slot, int copy, void *data, unsigned size, int write);
 
-uint8_t instrument_mode,smith_portrait;
+uint8_t instrument_mode;
 unsigned mode_point_limit(void){return instrument_mode==MODE_VNA?SWEEP_POINTS:ANTENNA_POINTS;}
 unsigned mode_frequency_limit(void){return instrument_mode>=MODE_CW?BASE_MAX:STOP_MAX;}
 static int phase_view(void){return instrument_mode==MODE_VNA && trace[uistat.current_trace].type==TRC_PHASE;}
@@ -186,7 +186,7 @@ static unsigned nearest_marker_index(uint32_t hz)
   return low;
 }
 
-int antenna_set_grid(uint32_t start, uint32_t stop, unsigned count)
+static int set_grid(uint32_t start, uint32_t stop, unsigned count)
 {
   if (start < START_MIN || stop > mode_frequency_limit() || stop < start || count < 2 ||
       count > mode_point_limit() || (stop > start && stop-start < count-1)) return 0;
@@ -208,6 +208,13 @@ int antenna_set_grid(uint32_t start, uint32_t stop, unsigned count)
     memset(current_props.antenna_terms,0,sizeof current_props.antenna_terms);
     memset(tracking,0,sizeof tracking);
   }
+  return 1;
+}
+
+int antenna_set_grid(uint32_t start,uint32_t stop,unsigned count)
+{
+  if(!set_grid(start,stop,count))return 0;
+  cal_grid_changed();
   return 1;
 }
 
@@ -243,7 +250,7 @@ static int pin_frequency(int m,uint32_t hz)
   return 1;
 }
 
-int antenna_fix_marker(int m,uint32_t hz)
+__attribute__((noinline)) int antenna_fix_marker(int m,uint32_t hz)
 {
   if(!pin_frequency(m,hz))return 0;
   antenna_marker_bank()[m].index=nearest_marker_index(hz);
@@ -898,6 +905,8 @@ typedef struct {
 } antenna_slot_t;
 _Static_assert(sizeof(antenna_slot_t)==6144,"antenna slot size");
 
+#include "auto_cal.inc"
+
 unsigned antenna_encode_slot(void *buffer)
 {
   antenna_slot_t *r=buffer;
@@ -934,7 +943,7 @@ int antenna_decode_slot(const void *buffer)
     decoded[i].index<0 || decoded[i].index>=r->count)return 0;
   antenna_leave_dense();
   memcpy(trace,r->traces,sizeof r->traces);uistat.current_trace=t;
-  antenna_set_grid(r->lo,r->hi,r->count);
+  set_grid(r->lo,r->hi,r->count);
   cal_status=r->status;electrical_delay=r->delay;active_marker=r->selected;
   memcpy(dense_markers,decoded,sizeof dense_markers);
   memcpy(current_props.antenna_terms,r->term,sizeof current_props.antenna_terms);
@@ -950,9 +959,9 @@ static int ypixel(float v)
   return BOTTOM-(int)((v*10-axis_low)*(BOTTOM-TOP)/(axis_high-axis_low)+0.5f);
 }
 
-#define SMITH_RADIUS (panel_portrait?210:(PANEL_HEIGHT-44-TOP)/2)
+#define SMITH_RADIUS ((PANEL_HEIGHT-44-TOP)/2)
 #define SMITH_X (W/2)
-#define SMITH_Y (panel_portrait?300:TOP+SMITH_RADIUS)
+#define SMITH_Y (TOP+SMITH_RADIUS)
 static int smith_coord(int i,int imag)
 {
   if(i<0 || i>=live.count)return MISSING;
@@ -1101,7 +1110,7 @@ static void prepare_curve(int layer,const capture_t *c,int show)
 
 /* Up to nine long rows (Smith header and eight markers). Axis labels,
  * titles and status strings fit in 20 bytes each, including the NUL. */
-enum { LABEL_COUNT=35, LABEL_SIZE=44 };
+enum { LABEL_COUNT=36, LABEL_SIZE=44 };
 typedef struct { int16_t x,y; uint16_t color; uint8_t large,length; uint16_t offset; } label_t;
 static label_t labels[LABEL_COUNT];
 static char label_text[LABEL_COUNT*20+(MARKER_COUNT+1)*(LABEL_SIZE-20)];
@@ -1163,34 +1172,6 @@ void bold_mhz(unsigned hz,int right,int y,uint16_t color)
   }
 }
 
-static void smith_marker_rows(void)
-{
-  marker_t *bank=antenna_marker_bank();
-  int row=0,ready=matches_grid();
-  for(int m=0;m<MARKER_COUNT;m++){
-    if(!bank[m].enabled)continue;
-    if(!row)label(6,SMITH_MARKER_TOP-20,MUTED,0,"ID     Frequency (MHz)        R + jX (" S_OHM ")");
-    char freq[24],impedance[32]="--",line[44];
-    unsigned index=bank[m].index;
-    if(index>=antenna_points())strcpy(freq,"--");
-    else{
-      mhz(freq,sizeof freq,bank[m].frequency,6);
-      if(ready){
-        float z[2]={live.sample[index][0],live.sample[index][1]},r,x;
-        reflection_impedance(z,&r,&x);
-        if(isfinite(r) && isfinite(x)){
-          snprintf(impedance,sizeof impedance,"%.1f %cj%.1f",r,x<0?'-':'+',fabsf(x));
-          group_readout(impedance,sizeof impedance);
-          if(strlen(impedance)>20)
-            snprintf(impedance,sizeof impedance,"%.3g %cj%.3g",r,x<0?'-':'+',fabsf(x));
-        }else if(z[0]==1 && z[1]==0)strcpy(impedance,"Open");
-      }
-    }
-    snprintf(line,sizeof line,"%cM%d %13s %c%s",m==active_marker?'>':' ',m+1,freq,index<antenna_points()?sample_prefix(m):' ',impedance);
-    label(6,SMITH_MARKER_TOP+row*SMITH_MARKER_ROW_HEIGHT,antenna_marker_colors[m],1,line);
-    row++;
-  }
-}
 enum { TABLE_X=606, TABLE_ROW=20 };
 static int table_bottom;
 static void prepare_labels(int hide_paused)
@@ -1205,7 +1186,7 @@ static void prepare_labels(int hide_paused)
   for(unsigned i=0;i<HAM_BAND_COUNT;i++)
     if(start==sweep_bands[i].lo && stop==sweep_bands[i].hi)band=sweep_bands[i].name;
   snprintf(buf,sizeof buf,"%s   %d pts",band,antenna_points());
-  label(panel_portrait?8:235,panel_portrait?45:11,INK,0,instrument_mode==MODE_CW?"":buf);
+  label(235,11,INK,0,instrument_mode==MODE_CW?"":buf);
   const char *status=instrument_mode>=MODE_CW?(sweep_enabled?"OUTPUT ON":"OUTPUT OFF"):(sweep_enabled?"RUNNING":"PAUSED");
   int large_status=config.light_theme==THEME_LIGHT && instrument_mode<MODE_CW;
   int status_x=SWEEP_BUTTON_X-8-(int)strlen(status)*(large_status?12:8);
@@ -1215,26 +1196,20 @@ static void prepare_labels(int hide_paused)
     label(REF_LEGEND_X+s*REF_LEGEND_SPACING,11,antenna_ref_visible(s)?ref_colors[refs[s].color]:0x8410,
           0,instrument_mode==MODE_SWR && refs[s].sweep.count?buf:"");
   }
-  if(instrument_mode>=MODE_CW){
-    if(instrument_mode==MODE_GENERATOR){
-      snprintf(buf,sizeof buf,"%u ms",generator_step_ms);
-      label(40,372,INK,1,"Step time");
-      label(340,372,GOLD,1,buf);
-      snprintf(buf,sizeof buf,"%u ms",generator_step_ms*antenna_points());
-      group_readout(buf,sizeof buf);
-      label(40,414,INK,1,"Target sweep");
-      label(340,414,GOLD,1,buf);
-    }
-    goto finish_labels;
-  }
+  if(instrument_mode==MODE_CW)goto finish_labels;
+  int corrected=cal_status&CALSTAT_APPLY, interpolated=cal_status&CALSTAT_INTERPOLATED;
+  if(cal_source)snprintf(buf,sizeof buf,"CAL %d%s",cal_source-1,interpolated?" INT":"");
+  label(456,11,!corrected?WARNING_RED:interpolated?GOLD:STATUS_GREEN,0,
+        !corrected?"UNCAL":cal_source?buf:interpolated?"CAL INT":"CAL");
+
   if(instrument_mode==MODE_SMITH){
     int r=SMITH_RADIUS;
-    label(panel_portrait?4:SMITH_X-r-72,SMITH_Y-(panel_portrait?28:7),MUTED,0,"0  SHORT");
-    label(panel_portrait?W-36:SMITH_X+r+8,SMITH_Y-(panel_portrait?28:7),MUTED,0,"OPEN");
+    label(SMITH_X-r-72,SMITH_Y-(7),MUTED,0,"0  SHORT");
+    label(SMITH_X+r+8,SMITH_Y-(7),MUTED,0,"OPEN");
     label(SMITH_X-r/3-8,SMITH_Y+3,INK,0,"25");
     label(SMITH_X-8,SMITH_Y+3,INK,0,"50");
     label(SMITH_X+r/3-12,SMITH_Y+3,INK,0,"100");
-    label(panel_portrait?220:8,TOP+4,MUTED,0,"R, X (" S_OHM ")");
+    label(8,TOP+4,MUTED,0,"R, X (" S_OHM ")");
     for(int sign=-1;sign<=1;sign+=2){
       int y=SMITH_Y-sign*4*r/5-7;
       label(SMITH_X-3*r/5-40,y,MUTED,0,sign>0?"+j25":"-j25");
@@ -1243,13 +1218,11 @@ static void prepare_labels(int hide_paused)
     }
     for(int end=0;end<2;end++){
       mhz(freq,sizeof freq,end?stop:start,6);
-      if(panel_portrait)strcat(freq," MHz");
       label(end?W-150:5,BOTTOM+2,MUTED,0,freq);
     }
-    if(panel_portrait){smith_marker_rows();goto finish_labels;}
     goto footer;
   }
-  if(instrument_mode!=MODE_SWR)label(475,11,GOLD,0,zero_active()?"ZERO":mode_unit());
+  if(instrument_mode!=MODE_SWR)label(542,11,GOLD,0,zero_active()?"ZERO":mode_unit());
   unsigned step=1;
   while (span/step>70) step*=10;
   if(span/step>35) step*=10;
@@ -1685,7 +1658,7 @@ void antenna_draw(void)
   prepare_labels(hide_paused);
   prepare_flags();
   int title_dirty=redraw || ((dirty[0]|dirty[1])&63);
-  for(int row=0;row*TILE<(panel_portrait && ui_mode?PORTRAIT_MENU_TOP:VIEW_HEIGHT);row++){
+  for(int row=0;row*TILE<VIEW_HEIGHT;row++){
     uint32_t mask=redraw?~0u:dirty[row];
     oy=row*TILE;
     if(mask && instrument_mode==MODE_SMITH && oy<=BOTTOM && oy+TILE>TOP)prepare_smith_strip(SMITH_RADIUS,SMITH_Y);
@@ -1695,17 +1668,12 @@ void antenna_draw(void)
     }
     dirty[row]=0;
   }
-  if(redraw && instrument_mode>=MODE_CW){
-    int cw=instrument_mode==MODE_CW;
-    menu_text_at(cw?"Frequency":"Sweep start",40,cw?126:62,INK,BACK,32);
-    bold_mhz(antenna_frequency(0),width-30,cw?186:106,GOLD);
-    if(!cw){
-      menu_text_at("Sweep stop",40,208,INK,BACK,32);
-      bold_mhz(antenna_frequency(antenna_points()-1),width-30,252,GOLD);
-    }
+  if(redraw && instrument_mode==MODE_CW){
+    menu_text_at("Frequency",40,126,INK,BACK,32);
+    bold_mhz(antenna_frequency(0),width-30,186,GOLD);
   }
   if(title_dirty){
-    static const char *const names[]={"SWR Analyzer","Smith Chart","Transmission",NULL,"Signal source","Sweep source"};
+    static const char *const names[]={"SWR Analyzer","Smith Chart","Transmission",NULL,"Signal source"};
     /* Native outline size avoids rounding small stems at 26 px. */
     menu_text(names[instrument_mode],6,1,INK,BACK);
   }

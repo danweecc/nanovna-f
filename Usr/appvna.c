@@ -53,7 +53,6 @@ int32_t acquire = 0;
 // static void apply_error_term(void);
 static void apply_error_term_at(int i,int through);
 static void apply_edelay_at(int i,int through);
-static void cal_interpolate(int s);
 
 void sweep(void);
 
@@ -80,6 +79,9 @@ int8_t cal_auto_interpolate = TRUE;
 int8_t redraw_requested = FALSE;
 extern uint8_t ui_mode;
 int16_t vbat = 0;
+#ifdef NANOVNA_HW32
+static uint16_t battery_adc;
+#endif
 
 /* 文件读写测试 */
 #define  FILE_SIZE   (4*1024)
@@ -131,7 +133,6 @@ void app_loop(void)
 
 void mode_output(void)
 {
-  lcd_orientation(instrument_mode==MODE_SMITH && smith_portrait);
   extern uint8_t rf_output_mask;
   rf_output_mask=instrument_mode>=MODE_CW?(sweep_enabled?0xfd:0xff):0xfc;
   /* Keep both clocks available for hostscan while the local meter is held. */
@@ -783,7 +784,7 @@ uint8_t rf_skip_redundant = 1, rf_pll_wait_ms = 40, rf_gain_wait_ms = 40;
 
 /* The bench command and the live sweep exercise exactly the same RF path. */
 typedef struct { uint32_t tune_ms, mux_ms, dsp_ms; } acquisition_time_t;
-static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
+__attribute__((noinline)) static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
                           float reflect[2], float through[2], acquisition_time_t *timing)
 {
   uint32_t start = timing ? HAL_GetTick() : 0, t;
@@ -1051,20 +1052,9 @@ rewind: ;
   unsigned n=antenna_points(), status=cal_status;
   float delay=electrical_delay;
   for(i=0;i<n;i++){
-    if(mode>=MODE_CW){
-      uint32_t start=HAL_GetTick();
-      set_frequency(antenna_frequency(mode==MODE_CW?0:i));
-      if(mode==MODE_CW)osDelay(10);
-      else{
-        /* Include tuning in the step budget. Yield even on overruns. */
-        unsigned elapsed=HAL_GetTick()-start;
-        unsigned left=elapsed<generator_step_ms?generator_step_ms-elapsed:1;
-        while(left && sweep_enabled && !operation_requested){
-          unsigned slice=left>10?10:left;
-          osDelay(slice);
-          left-=slice;
-        }
-      }
+    if(mode==MODE_CW){
+      set_frequency(antenna_frequency(0));
+      osDelay(10);
     }else if(antenna_dense_count){
       float reflection[2];
       acquire_point(antenna_frequency(i),REFLECTION_BLOCKS,0,reflection,NULL,NULL);
@@ -1162,8 +1152,6 @@ void update_frequencies(void)
       frequencies[i] = start + (int64_t)span * i / (sweep_points - 1);
     if(antenna_dense_count && (antenna_frequency(0)!=frequencies[0] ||
        antenna_frequency(antenna_points()-1)!=frequencies[sweep_points-1]))antenna_leave_dense();
-    if (cal_auto_interpolate && !antenna_dense_count)
-      cal_interpolate(0);
   }
 
   antenna_grid_changed();
@@ -1202,9 +1190,7 @@ void set_sweep_frequency(int type, uint32_t hz)
   default:return;
   }
   if(lo!=frequency0 || hi!=frequency1){
-    ensure_edit_config();
-    frequency0=lo;frequency1=hi;
-    update_frequencies();
+    antenna_set_grid(lo,hi,antenna_points());
   }
 }
 
@@ -1710,34 +1696,55 @@ void apply_edelay_at(int i,int through)
     measured 拷贝到 cal_data
 =======================================
 */
-/* Probe well below the normal RF phase roll-off, independent of the sweep grid.
- * Require three consistent readings before committing a reflection standard. */
-static int identify_port1(float re,float im)
-{
-  if(!isfinite(re) || !isfinite(im))return CAL_CHECK_UNKNOWN;
-  /* HW3.1, 1 MHz, equal PGA gains since base14.51. Measured raw
-   * OPEN +0.6282, SHORT -0.8374. Scale the old margins for the 5 dB
-   * change in relative gain. Leave gaps for ambiguous terminations. */
-  float q=im*im;
-  if(re*re+q < 0.14f*0.14f)return CAL_CHECK_LOAD;
-  float open=re-0.63f, sh=re+0.84f;
-  if(open*open+q < 0.27f*0.27f)return CAL_CHECK_OPEN;
-  if(sh*sh+q < 0.34f*0.34f)return CAL_CHECK_SHORT;
-  return CAL_CHECK_UNKNOWN;
-}
+/* Raw Port 1 guard at 1 MHz, independent of the requested sweep or
+ * fixture frequency. Use milli-units only for screening. The actual
+ * calibration still captures unrounded samples. Power fits in int32. */
+typedef struct { int16_t r,i; } probe_t;
+static probe_t probes[2][3],candidate;
+uint8_t cal_accept_once;
 
-static int check_port1_standard(int type)
+static int power2(probe_t z){return z.r*z.r+z.i*z.i;}
+static int distance2(probe_t a,probe_t b)
 {
-  int observed=CAL_CHECK_UNKNOWN;
-  for(unsigned i=0;i<3;i++){
-    float sample[2];
-    acquire_point(1000000,REFLECTION_BLOCKS,0,sample,NULL,NULL);
-    int reading=identify_port1(sample[0],sample[1]);
-    if(reading==CAL_CHECK_UNKNOWN || (i && reading!=observed))return CAL_CHECK_UNKNOWN;
-    observed=reading;
+  return power2((probe_t){a.r-b.r,a.i-b.i});
+}
+static int guarded_probe(int type,const probe_t *set,unsigned mask)
+{
+  probe_t p[3];
+  int r=0,q=0;
+  for(int i=0;i<3;i++){
+    float v[2];
+    acquire_point(1000000,REFLECTION_BLOCKS,0,v,NULL,NULL);
+    if(!(v[0]*v[0]+v[1]*v[1]<=4))return CAL_CHECK_UNKNOWN;
+    p[i]=(probe_t){v[0]*1000,v[1]*1000};
+    for(int j=0;j<i;j++)
+      if(distance2(p[i],p[j])>50*50)return CAL_CHECK_UNKNOWN;
+    r+=p[i].r;q+=p[i].i;
   }
-  int expected=type==CAL_OPEN?CAL_CHECK_OPEN:type==CAL_SHORT?CAL_CHECK_SHORT:CAL_CHECK_LOAD;
-  return observed==expected?CAL_CAPTURE_OK:observed;
+  probe_t z={r/3,q/3};
+  /* HW3.1 equal-gain centres and tolerances. A different known
+   * standard, reversed polarity or strong LOAD cannot be overridden. */
+  int expected=type==CAL_ISOLN?CAL_LOAD:type;
+  int measured=power2(z)<140*140?CAL_LOAD:
+    distance2(z,(probe_t){630,0})<270*270?CAL_OPEN:
+    distance2(z,(probe_t){-840,0})<340*340?CAL_SHORT:-1;
+  if(measured>=0 && measured!=expected)return CAL_CHECK_LOAD+measured;
+  if(expected==CAL_LOAD?power2(z)>350*350:
+     (expected==CAL_OPEN?z.r:-z.r)<200)return CAL_CHECK_UNKNOWN;
+
+  /* Require opposing OPEN/SHORT vectors and a LOAD magnitude below
+   * half of each reflection. Check each pair as soon as available.
+   * Never compare isolation or obsolete data from the replaced slot. */
+  if(type<=CAL_SHORT)for(int i=0;i<3;i++)if(i!=type && (mask&(1u<<i))){
+    probe_t old=set[i];
+    if(type && i){
+      if(z.r*old.r+z.i*old.i>=0)return CAL_CHECK_CONFLICT;
+    }else if(4*power2(type?old:z)>=power2(type?z:old))
+      return CAL_CHECK_CONFLICT;
+  }
+  int ok=measured>=0 || (cal_accept_once && distance2(candidate,z)<=50*50);
+  candidate=z;
+  return ok?CAL_CAPTURE_OK:CAL_CHECK_WARN;
 }
 
 /* Independent reflection readings leave the live trace and coefficients alone. */
@@ -1745,9 +1752,9 @@ void lcr_sample(uint32_t hz,float z[2])
 {
   acquire_point(hz,REFLECTION_BLOCKS,0,z,NULL,NULL);
 }
-int lcr_standard(int type,uint32_t hz,float z[2])
+__attribute__((noinline)) int lcr_standard(int type,uint32_t hz,float z[2])
 {
-  int checked=check_port1_standard(type);
+  int checked=guarded_probe(type,probes[1],fixture_mask==7?0:fixture_mask);
   if(checked!=CAL_CAPTURE_OK)return checked;
   float sum[2]={0};
   for(int i=0;i<8;i++){
@@ -1756,6 +1763,8 @@ int lcr_standard(int type,uint32_t hz,float z[2])
     if(!isfinite(v[0]) || !isfinite(v[1]))return CAL_CHECK_UNKNOWN;
     sum[0]+=v[0];sum[1]+=v[1];
   }
+  if(!isfinite(sum[0]) || !isfinite(sum[1]))return CAL_CHECK_UNKNOWN;
+  probes[1][type]=candidate;
   z[0]=sum[0]/8;z[1]=sum[1]/8;
   return CAL_CAPTURE_OK;
 }
@@ -1769,7 +1778,7 @@ int cal_capture_guided(int type,int first)
   if(antenna_dense_count && two_port)return CAL_CAPTURE_FAILED;
   frequency_updated=TRUE;
   if(type!=CAL_THRU){
-    int check=check_port1_standard(type);
+    int check=guarded_probe(type,probes[0],first?0:cal_status);
     if(check!=CAL_CAPTURE_OK)return check;
   }
   float (*raw)[2]=(void*)lcd_buffer;
@@ -1782,6 +1791,8 @@ int cal_capture_guided(int type,int first)
        (antenna_dense_count && (fabsf(raw[i][0])>65504 || fabsf(raw[i][1])>65504)))return 0;
   }
   ensure_edit_config();
+  if(type<=CAL_SHORT)probes[0][type]=candidate;
+  cal_source=0;
   if(first)cal_status=0;
   if(antenna_dense_count)antenna_store_standard(type,raw);
   else memcpy(cal_data[type],raw,count*sizeof *raw);
@@ -1793,6 +1804,7 @@ void cal_collect(int type)
 {
   cal_forget_age();
   chMtxLock(&mutex);
+  cal_source=0;
   cal_status &= ~CAL_STANDARD_MASK;
   if(antenna_dense_count){
     antenna_collect(type);chMtxUnlock(&mutex);return;
@@ -1874,75 +1886,6 @@ void cal_done(void)
   cal_status |= CALSTAT_APPLY;
 }
 
-/*
-=======================================
-    校准插值？
-=======================================
-*/
-void cal_interpolate(int s)
-{
-  if(antenna_dense_count)return;
-  const properties_t *src = caldata_ref(s);
-  int i, j;
-  int eterm;
-  if (src == NULL)
-    return;
-
-  cal_forget_age();
-  ensure_edit_config();
-
-  // lower than start freq of src range
-  for (i = 0; i < sweep_points; i++) {
-    if (frequencies[i] >= src->_frequencies[0])
-      break;
-
-    // fill cal_data at head of src range
-    for (eterm = 0; eterm < 5; eterm++) {
-      cal_data[eterm][i][0] = src->_cal_data[eterm][0][0];
-      cal_data[eterm][i][1] = src->_cal_data[eterm][0][1];
-    }
-  }
-
-  j = 0;
-  for (; i < sweep_points; i++) {
-    uint32_t f = frequencies[i];
-
-    for (; j < src->_sweep_points-1; j++) {
-      if (src->_frequencies[j] <= f && f < src->_frequencies[j+1]) {
-        // found f between freqs at j and j+1
-        float k1 = (float)(f - src->_frequencies[j])
-                    / (src->_frequencies[j+1] - src->_frequencies[j]);
-        float k0 = 1.0 - k1;
-        for (eterm = 0; eterm < 5; eterm++) {
-          cal_data[eterm][i][0] = src->_cal_data[eterm][j][0] * k0 + 
-                                  src->_cal_data[eterm][j+1][0] * k1;
-          cal_data[eterm][i][1] = src->_cal_data[eterm][j][1] * k0 + 
-                                  src->_cal_data[eterm][j+1][1] * k1;
-        }
-        break;
-      }
-    }
-    if (j == src->_sweep_points-1)
-      break;
-  }
-
-  // upper than end freq of src range
-  for (; i < sweep_points; i++) {
-  // fill cal_data at tail of src
-    for (eterm = 0; eterm < 5; eterm++) {
-      cal_data[eterm][i][0] = src->_cal_data[eterm][src->_sweep_points-1][0];
-      cal_data[eterm][i][1] = src->_cal_data[eterm][src->_sweep_points-1][1];
-    }
-  }
-
-  cal_status=(cal_status & ~CAL_STANDARD_MASK) | src->_cal_status | CALSTAT_APPLY | CALSTAT_INTERPOLATED;
-}
-
-/*
-=======================================
-    命令：校准命令
-=======================================
-*/
 static void cmd_cal(BaseSequentialStream *chp, int argc, char *argv[])
 {
   const char *items[] = { "load", "open", "short", "thru", "isoln", "Es", "Er", "Et", "cal'ed" };
@@ -1986,6 +1929,7 @@ static void cmd_cal(BaseSequentialStream *chp, int argc, char *argv[])
   return;
   } else if (strcmp(cmd, "reset") == 0) {
     cal_status = 0;
+    cal_source=0;
     cal_forget_age();
     draw_cal_status();
     return;
@@ -2000,7 +1944,7 @@ static void cmd_cal(BaseSequentialStream *chp, int argc, char *argv[])
     int s = 0;
     if (argc > 1)
       s = atoi(argv[1]);
-    cal_interpolate(s);
+    if(s<0 || !cal_select(s))chprintf(chp,"No matching calibration\r\n");
     draw_cal_status();
     return;
   } else {
@@ -2761,7 +2705,10 @@ static void cmd_rfdiag(BaseSequentialStream *chp, int argc, char *argv[])
   antenna_ref_info_t a=antenna_ref_info(0),b=antenna_ref_info(1);
   chMtxUnlock(&mutex);
   chprintf(chp,"battery_mv=%d\r\n",vbat);
-  chprintf(chp,"portrait=%u full_redraw_ms=%u partial_redraw_ms=%u\r\n",panel_portrait,full_redraw_ms,partial_redraw_ms);
+#ifdef NANOVNA_HW32
+  chprintf(chp,"battery_adc=%u\r\n",battery_adc);
+#endif
+  chprintf(chp,"portrait=0 full_redraw_ms=%u partial_redraw_ms=%u\r\n",full_redraw_ms,partial_redraw_ms);
   chprintf(chp,"ref_A_points=%u saved=%u ref_B_points=%u saved=%u\r\n",a.count,a.count && !a.session_only,b.count,b.count && !b.session_only);
   extern unsigned flash_boot_header,flash_boot_signature,preference_fs_result;
   chprintf(chp,"boot_header=%x signature=%x\r\n",flash_boot_header,flash_boot_signature);
@@ -2857,7 +2804,10 @@ void cmd_register( void )
 uint32_t bat_adc_display(void)
 {
   uint32_t i, adc, ref;
-
+#ifdef NANOVNA_HW32
+  HAL_GPIO_WritePin(BAT_CONTROL_GPIO_Port,BAT_CONTROL_Pin,GPIO_PIN_SET);
+  battery_adc=0;
+#endif
   ref = 0;
   adc = 0;
   for (i=0; i<100; i++)
@@ -2868,12 +2818,19 @@ uint32_t bat_adc_display(void)
     adc += (uint32_t)HAL_ADC_GetValue(&hadc2);
   }
 
+#ifdef NANOVNA_HW32
+  /* DeepVNA 101 v1.0.5, 0x080188f8. The ADC2 sum is scaled directly,
+   * independent of VREFINT. Match the stock order of integer divisions. */
+  battery_adc=adc/100;
+  unsigned mv=(adc/10)*3663u/4095u;
+#else
   if(!ref)return 0;
   /* Stock HW2.3/HW3.1 v1.0.5 battery routine, 0x080179cc:
    * select the divider by whether the sensed input exceeds 1 V. */
   adc/=10;ref/=10;
   if(!ref)return 0;
   unsigned mv=adc*(adc*1200u>ref*1000u?2400u:14940u)/ref;
+#endif
   return mv>=2500 && mv<=4400 ? mv : 0;
 }
 

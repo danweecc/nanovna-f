@@ -2,9 +2,9 @@
 
 This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector network analyser. It uses the 800 × 480 display for one measurement at a time, with touch shortcuts for the settings you change most often.
 
-**Only HW3.1 has been tested.** A separate [experimental HW3.2 target](HW3.2.md) is available for development. The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
+**HW3.1 is the primary tested board.** A separate [experimental HW3.2 target](HW3.2.md) is available for development. The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Screenshots](#screenshots) · [New in base14.61](#new-in-base1461) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Screenshots](#screenshots) · [New in base14.66](#new-in-base1466) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ## Screenshots
 
@@ -15,19 +15,36 @@ Select any image to see it at full resolution. The first screen is a USB capture
 | ![501-point antenna sweep captured on HW3.1](docs/images/swr.png) | ![Smith chart with a fixed marker at 14.175 MHz](docs/images/smith.png) |
 | **[Transmission](MANUAL.md#transmission-s21)** | **[LCR Meter](MANUAL.md#lcr-meter)** |
 | ![Filter response with a marker at the centre of the passband](docs/images/transmission.png) | ![LCR meter showing a 10.0 microhenry inductor](docs/images/lcr.png) |
-| **[Signal Generator](MANUAL.md#signal-generator)** | **[Sweep Generator](MANUAL.md#sweep-generator)** |
-| ![14 MHz signal generator with output off](docs/images/cw.png) | ![Sweep generator showing range, step time and target duration](docs/images/sweep-source.png) |
+| **[Signal Generator](MANUAL.md#signal-generator)** | **[Calibration checks](MANUAL.md#checking-the-standards)** |
+| ![14 MHz signal generator with output off](docs/images/cw.png) | ![Calibration warning for an unusual load reading](docs/images/cal-warning.png) |
+
+## New in base14.66
+
+**[Auto Cal](MANUAL.md#auto-cal)** is on by default. When you change the range or point count, the instrument checks all seven saved slots for a calibration suitable for the measurement. It prefers an exact match, then the finest grid covering the full sweep. It never extrapolates. Turn Auto Cal off if you use different cables or fixtures across slots.
+
+| Cal menu | SWR Analyzer with interpolated calibration |
+|---|---|
+| ![Auto Cal enabled](docs/images/auto-cal.png) | ![CAL 3 INT on the chart](docs/images/auto-cal-chart.png) |
+
+The simulated screens show how to check the selection. **CAL 3 INT** means the instrument interpolated slot 3. **UNCAL** means correction is off.
+
+- **[Calibration checks](MANUAL.md#checking-the-standards)** compare Open, Short and Load with each other during sweep and LCR fixture calibration. Stable but unusual readings get a second check.
+- **Load Trace** shows frequency ticks below the plot. Select a point to bring up the cursor.
+- **[Experimental HW3.2](HW3.2.md)** reverses the encoder direction and updates battery sensing. Both changes still need confirmation on hardware.
+- **Utilities and Smith** now use less program space. Smith runs in landscape only. The timed Sweep Generator has been removed. Saved generator sweeps reopen in Signal Generator at the previous start frequency with output off. Measurement sweeps and LCR resonance scans remain available.
+
+[Compare the source with base14.61](https://github.com/danweecc/nanovna-f/compare/v0.2.0-base14.61...v0.2.0-base14.66)
 
 ## New in base14.61
 
 These changes cover the [releases since base14.50](https://github.com/danweecc/nanovna-f/compare/v0.2.0-base14.50...v0.2.0-base14.61).
 
-- **Wider sweeps.** Choose **Sweep > Range > Max Range** to try **10 kHz to 2.7 GHz**. The harmonic and gain settings have changed. Recalibrate after upgrading and check known standards. Accuracy above 1.5 GHz remains unverified. Generators retain their 270 MHz limit.
+- **Wider sweeps.** Choose **Sweep > Range > Max Range** to try **10 kHz to 2.7 GHz**. The harmonic and gain settings have changed. Recalibrate after upgrading and check known standards. Accuracy above 1.5 GHz remains unverified. The signal generator retains its 270 MHz limit.
 - **Guided calibration.** The [calibration guide](MANUAL.md#calibration) checks the connected standard against revised tolerances and automatically applies correction once all required steps are complete.
 - **Marker readings on the chart.** Enable **Style > Marker Info** to see up to eight colour-coded readings in the upper right. The trace draws over the table. [See the marker display](MANUAL.md#markers).
 - **View saved measurements on the instrument.** Open **Sweep > Load Trace** to browse five files per page. SWR and Smith open S1P files. Transmission opens CSV files. Tap a point to inspect it while keeping the live sweep settings and references intact. [How to save and view traces](MANUAL.md#save-and-retrieve-trace-data).
 - **Desktop integration.** USB clients can query `hostscan limits` for the supported sweep range and `info` for the firmware target and clock capabilities.
-- **Experimental DeepVNA 101 HW3.2 support.** The [separate HW3.2 builds](HW3.2.md) support rotary encoder input and clock reading. The writable build adds **System > Date/Time**, USB clock setting and timestamps for saved traces and screenshots. Only HW3.1 has been tested on a physical instrument.
+- **Experimental DeepVNA 101 HW3.2 support.** The [separate HW3.2 builds](HW3.2.md) support rotary encoder input and clock reading. The writable build adds **System > Date/Time**, USB clock setting and timestamps for saved traces and screenshots. HW3.2 hardware validation is still in progress.
 
 | [Marker readings on the plot](MANUAL.md#markers) | [Saved trace viewer](MANUAL.md#save-and-retrieve-trace-data) |
 | --- | --- |
@@ -35,38 +52,37 @@ These changes cover the [releases since base14.50](https://github.com/danweecc/n
 | **[Style controls](MANUAL.md#style-menu)** | **[HW3.2 date and time](MANUAL.md#date-and-time-on-experimental-hw32-builds)** |
 | ![SWR Style menu with Ham Bands and Marker Info](docs/images/style-swr.png) | ![Simulated HW3.2 clock editor with Date, Time and Set Clock](docs/images/clock.png) |
 
-The [manual](MANUAL.md) also shows [all four themes](MANUAL.md#themes), [portrait Smith](MANUAL.md#smith-orientation) and [linear versus smoothed traces](MANUAL.md#linear-vs-sinc-and-smooth).
+The [manual](MANUAL.md) also shows [all four themes](MANUAL.md#themes), [Smith controls](MANUAL.md#smith-s11) and [linear versus smoothed traces](MANUAL.md#linear-vs-sinc-and-smooth).
 
 ## What you can do
 
 | Mode | Typical use |
 | --- | --- |
 | [SWR Analyzer](MANUAL.md#swr-analyzer) | Tune an antenna, find dips and compare two saved references. |
-| [Smith S11](MANUAL.md#smith-s11) | Read complex impedance on a landscape or portrait Smith chart. |
+| [Smith S11](MANUAL.md#smith-s11) | Read complex impedance on the Smith chart. |
 | [Transmission S21](MANUAL.md#transmission-s21) | Measure a filter’s magnitude and phase, or zero the display against a through connection. |
 | [Signal Generator](MANUAL.md#signal-generator) | Generate a continuous signal at one frequency. |
-| [Sweep Generator](MANUAL.md#sweep-generator) | Step through a frequency range at a chosen rate. |
 | [LCR Meter](MANUAL.md#lcr-meter) | Estimate component values, resistance, reactance, Q and resonance. |
 
 The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface), [Style menu and theme previews](MANUAL.md#style-menu), calibration, eight colour-coded markers, [trace saving and viewing](MANUAL.md#save-and-retrieve-trace-data) and [taking screenshots](MANUAL.md#screenshots).
 
 ## Compared to 1.0.5
 
-| Feature | Original firmware 1.0.5 | This project · base14.61 |
+| Feature | Original firmware 1.0.5 | This project · base14.66 |
 | --- | --- | --- |
 | Measurement layout | Up to four traces with independent formats, scales and channels | One main measurement at a time, with optional comparison traces |
 | SWR and Smith sampling | 51, 101, 201 or 301 points | **2–501 points** or choose the frequency step |
 | SWR sweep time · 50 kHz–1 GHz, including redraw | No matched 101-point timing on HW3.1. Stock supports up to 301 points. | **1.53 s at 101 points** (base12.14) and **4.45 s at 501 points** (base14.36). [Timing details](HARDWARE-TEST.md#base1436-s11-sweep-timing) |
 | Transmission sampling | Sweep presets up to 301 points | **2–101 points** for S21, with log magnitude and phase |
-| Frequency range | Guide shows 10 kHz–1.5 GHz | 10 kHz–2.7 GHz for analyzer sweeps (experimental since base14.51), up to 270 MHz for generators |
+| Frequency range | Guide shows 10 kHz–1.5 GHz | 10 kHz–2.7 GHz for analyzer sweeps (experimental since base14.51), up to 270 MHz for CW output |
 | Markers | Four markers, maximum/minimum, search, tracking and delta | **Eight colour-coded markers**, automatic dips, peaks or both, manual pins, dragging and a list of readings |
 | Marker memory | Named marker sets are not listed in the guide | Three saved sets with [USB import and export](#export-and-import-markers) retain exact manual frequencies and automatic search settings |
-| Settings after power-off | Save Config and numbered save/recall slots | Automatically restores mode, sweep, display and marker settings. Analysers start running and generators start off |
+| Settings after power-off | Save Config and numbered save/recall slots | Automatically restores mode, sweep, display and marker settings. Analysers start running and the signal generator starts off |
 | SWR comparisons | Reference position and value adjust the display scale | **Reference A and B** each retain a captured curve across restarts after **Save**. Show, hide or recolour either trace |
 | Transmission reference | Thru and isolation calibration | Also save a through baseline and zero magnitude or phase against it |
-| Calibration | Open, short, load, isolation and thru. Slots 0–6 | Same standards and seven slots, with connection prompts, checks for unexpected readings and partial correction status |
-| Display | Landscape trace controls and brightness adjustment | Four themes, [line width and smoothing examples](MANUAL.md#linear-vs-sinc-and-smooth), labelled band highlights, portrait Smith option and direct axis shortcuts |
-| Sources and components | CW frequency, Smith R+L/C readings and L/C matching | Dedicated CW and timed sweep generators, plus an LCR meter with three saved fixture calibrations and a resonance scan |
+| Calibration | Open, short, load, isolation and thru. Slots 0–6 | Seven slots with Auto Cal selection, guided connections, relative checks between standards and correction status |
+| Display | Landscape trace controls and brightness adjustment | Four themes, [line width and smoothing examples](MANUAL.md#linear-vs-sinc-and-smooth), labelled band highlights and direct axis shortcuts |
+| Sources and components | CW frequency, Smith R+L/C readings and L/C matching | Dedicated CW signal generator, plus an LCR meter with three saved fixture calibrations and a resonance scan |
 | Files and screenshots | S1P and S2P storage, file listing and USB capture | Save and view S11 Touchstone and S21 CSV traces on the instrument, USB file tools and PNG screenshots on the device or computer |
 | Other stock functions | Time-domain transforms, bandwidth and power menus, multiple UI languages | English interface. The redesigned menus omit those controls, L/C matching, marker delta and S2P export |
 
@@ -81,7 +97,7 @@ The stock column follows the [1.0.5 quick-start menu map](https://www.deepelec.c
 | Hardware | What we know |
 | --- | --- |
 | **HW3.1** | The only revision tested with this project. |
-| **DeepVNA 101 HW3.2** | [Experimental builds and test instructions](HW3.2.md). Simulated tests only. Start with the diagnostic image after confirming your recovery procedure. |
+| **DeepVNA 101 HW3.2** | [Experimental builds and test instructions](HW3.2.md). Hardware validation is incomplete. Start with the diagnostic image after confirming your recovery procedure. |
 | **HW2.3** | The most promising earlier revision. Deepelec supplies the same [stock 1.0.5 application](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/) for HW2.3 and HW3.1. Our build remains untested on HW2.3. |
 | **HW2.2** | Higher risk. The stock package contains a separate image. Although the codec start-up tables match, Deepelec specifies [different gain tables](https://deepelec.com/2020/09/05/nanovna-f-0_2_1/) and [different RF output levels](https://deepelec.com/nanovna-f/). We do not recommend installing this build on HW2.2. |
 | **Other revisions and models** | Compatibility is unknown. Use firmware intended for the exact hardware revision. |
@@ -90,7 +106,7 @@ We have done our best to make this firmware work reliably. **You install and use
 
 ## Installation
 
-**Check the board revision before downloading.** The [base14.61 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.61) includes separate files for the two boards.
+**Check the board revision before downloading.** The [base14.66 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.66) includes separate files for the two boards.
 
 | Hardware | Release file | Purpose |
 | --- | --- | --- |
@@ -135,17 +151,17 @@ The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `
 
 ## Memory limits
 
-**Less than 1% of program flash remains in either writable build.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
+**About 2% of program flash remains in either writable build.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
 
-| base14.61 build | Firmware size | Program flash free | RAM unassigned |
+| base14.66 build | Firmware size | Program flash free | RAM unassigned |
 | --- | ---: | ---: | ---: |
-| HW3.1 | 162,572 B | 1,268 B (0.77%) | 5,964 B (9.10%) |
-| HW3.2 experimental | 162,748 B | 1,092 B (0.67%) | 6,080 B (9.28%) |
-| HW3.2 diagnostic | 155,556 B | 8,284 B (5.06%) | 6,156 B (9.39%) |
+| HW3.1 | 160,272 B | 3,568 B (2.18%) | 5,972 B (9.11%) |
+| HW3.2 experimental | 160,536 B | 3,304 B (2.02%) | 6,088 B (9.29%) |
+| HW3.2 diagnostic | 153,400 B | 10,440 B (6.37%) | 6,168 B (9.41%) |
 
 The diagnostic build omits write features. The RAM figures come from the linker after reserving the FreeRTOS heap and main stack. Individual tasks can still exhaust their own stacks.
 
-A smaller number formatter and shared display and USB buffers recovered space for the trace viewer. Since base14.57, the HW3.1 flash margin has fallen from 1,748 to 1,268 bytes. Larger features will likely require further code reductions. For example, another 501-point capture buffer would consume 2,016 bytes, about one third of the remaining HW3.1 RAM.
+A smaller number formatter and shared display and USB buffers recovered space for the trace viewer. Removing the timed generator and portrait layout recovered 4,940 bytes of program space on HW3.1 and 4,900 bytes on HW3.2 compared with base14.62. Larger features will likely require further code reductions. For example, another 501-point capture buffer would consume 2,016 bytes, about one third of the remaining HW3.1 RAM.
 
 Contributors should check both writable builds and measure task stack margins under load before adding large buffers, fonts or libraries. The [memory review](MEMORY-REVIEW.md) explains the earlier optimizations and hardware measurements.
 
@@ -226,7 +242,7 @@ The display specification comes from Deepelec. The details below combine observa
 
 ### Display and touch
 
-The **4.3-inch IPS panel has 800 × 480 physical pixels**. The original drawing code often used a 400 × 240 coordinate system with each logical pixel drawn as a 2 × 2 block. The distinction matters for thin grids, text, screenshots and touch targets. The new charts use native pixels. The touch path converts the logical coordinates and accounts for rotation in the 480 × 800 Smith view.
+The **4.3-inch IPS panel has 800 × 480 physical pixels**. The original drawing code often used a 400 × 240 coordinate system with each logical pixel drawn as a 2 × 2 block. The distinction matters for thin grids, text, screenshots and touch targets. The new charts use native pixels. Touch controls use the landscape layout in every mode.
 
 On our unit, the LCD reported `0x000A = 0x00` and `0x3A00 = 0x07` after reset. This pair selects the [HW3.1 start-up sequence](Usr/lcd_hw31_stock_init.h). The active format read back as `0x05`. A full RGB565 frame is 768,000 bytes, far larger than the MCU’s 64 KiB SRAM. We draw changed tiles and [read the LCD directly](Usr/nt35510.c) for screenshots.
 

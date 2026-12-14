@@ -67,15 +67,28 @@ for mode,n in ((0,501),(1,101),(2,101)):
     assert word('file_count')==(2 if mode==1 else 1)
     assert not call('menu_disabled',menu(),0)
     if len(sys.argv)>3:shot('list'+str(mode))
+    # A previous inspection at the dip must not leak into a newly opened file.
+    fw.set_field('view_selected',0,'B',1)
+    fw.set_field('view_cursor',0,'I',int(.43*n))
     call('view_file',word('file_count')-1)
     if len(sys.argv)>3:shot('plot'+str(mode))
     assert menu()==fw.address('view_items'),fw.read_symbol('setup_error')
     assert fw.read_symbol('saved_view')[:len(data)]==data
-    assert not word('view_selected')
+    assert not word('view_selected') and not word('view_cursor')
+    if len(sys.argv)>3:
+        def plot_colors(y0,y1):
+            return {pixel for y in range(y0,y1) for pixel, in
+                    struct.iter_unpack('<H',panel[1600*y:1600*y+1360])}
+        assert 0x5dff not in plot_colors(48,445)  # no cursor
+        if mode!=1:
+            labels=plot_colors(428,443)
+            assert 0xb618 in labels and 0xfe8a not in labels  # no trace over digits
     assert call('menu_disabled',menu(),0)
     call('move_sample',1)
     assert word('view_cursor')==1 and word('view_selected')
-    if len(sys.argv)>3:shot('selected'+str(mode))
+    if len(sys.argv)>3:
+        assert 0x5dff in plot_colors(45,448)
+        shot('selected'+str(mode))
     assert all(fw.read_symbol(s)==before for s,before in untouched.items())
     assert disk==snapshot
     print('Loaded',mode,n,'points without changing live state or disk',flush=True)

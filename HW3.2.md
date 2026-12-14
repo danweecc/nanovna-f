@@ -1,13 +1,19 @@
 # DeepVNA 101 HW3.2 experimental target
 
-Base14.61 is a separate build from the HW3.1 source tree. No HW3.2 hardware tests have been performed. The application origin and 160 KiB slot are based on the HW3.1 build and a comparison of the [two stock 1.0.5 images](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/). Verify the MCU, bootloader limit, recovery path and storage map on a physical board before installing. Do not use an HW3.2 image on HW3.1.
+Base14.66 is a separate build from the HW3.1 source tree. HW3.2 is still experimental. The application origin and 160 KiB slot are based on the HW3.1 build and a comparison of the [two stock 1.0.5 images](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/). Verify the MCU, bootloader limit, recovery path and storage map on a physical board before installing. Do not use an HW3.2 image on HW3.1.
+
+## Changes in base14.66
+
+The encoder now sends the opposite direction for each detent. Check that rotating clockwise moves down through the menu. The centre switch and USB key commands are unchanged.
+
+The HW3.2 battery routine follows the stock 1.0.5 code at `0x080188f8`. PA15 starts low and goes high for sampling. The code sums 100 ADC2 readings, divides by 10, multiplies by 3663 and divides by 4095 to give millivolts. It reports unavailable if conversion fails or the result is outside 2500 to 4400 mV. Compare **System > Version** against the same instrument running stock firmware. If the reading is missing, include `battery_adc` and `battery_mv` from USB `rfdiag` when reporting the issue. These changes have been tested in emulation and need confirmation on hardware.
 
 ## First hardware test
 
 **Use at your own risk.** A wrong image or an incompatible memory layout can prevent startup or destroy calibration and settings. A diagnostic build still replaces the application firmware. It does not guarantee recovery. Keep the RF ports disconnected for the initial checks.
 
 1. Verify that the hardware is a DeepVNA 101 HW3.2. Back up files, record your settings and obtain the original **HW3.2** image and a verified procedure to restore it. Stop if you cannot confirm the bootloader and application layout.
-2. In [base14.61 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.61), select **HW3.2-diagnostic.bin** and its matching SHA-256 file. The plain `update.bin` download is for HW3.1. Verify the checksum before renaming.
+2. In [base14.66 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.66), select **HW3.2-diagnostic.bin** and its matching SHA-256 file. The plain `update.bin` download is for HW3.1. Verify the checksum before renaming.
 3. If your board's bootloader accepts a staged `update.bin`, rename only the verified HW3.2 diagnostic image to `update.bin`. Follow your board's documented update and eject procedure. Do not copy multiple images.
 4. Check display corners, touch alignment, encoder direction, centre press, brightness and USB. Confirm `info` reports `target=HW3.2 rtc=read`. Check `time` twice to see whether the seconds advance. Do not trust measurements until checked against known standards.
 5. Only after checking storage addresses and recovery, repeat the procedure with **HW3.2-experimental.bin** to test saving. Confirm `target=HW3.2 rtc=write`. Check the time after a restart, then compare a saved trace and screenshot timestamp with local time.

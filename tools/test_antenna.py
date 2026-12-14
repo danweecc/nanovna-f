@@ -266,37 +266,27 @@ def check_touch_shortcuts(elf):
     assert fw.read(caption,13)==bytes([2])+b'SWR'+bytes([0])+b'Analyzer'
     tap(740,28)  # First mode is SWR Analyzer.
     assert fw.call('antenna_active') and fw.read_symbol('ui_mode')[0]==0
-    # Portrait uses two columns below the chart. Exercise actual touch activation
-    # and ensure the frequency shortcut still returns directly to the chart.
+    # Check the landscape Smith menu, marker count and direct range shortcut.
     fw.cpu.mem_map(0x60000000,4096)
     fw.cpu.mem_map(0x60020000,4096)
     hook('si5351_enable_output',lambda:0)
     fw.call('menu_measurement_cb',1)
     fw.call('ui_mode_menu')
     tap(740,2*58+28)  # Style
-    tap(740,2*58+28)  # Orientation
-    tap(740,58+28)    # Portrait
-    assert fw.read_symbol('panel_portrait')==bytes([1])
-    assert current_menu()==fw.address('orientation_items') and fw.read_symbol('ui_mode')[0]==1
-    tap(120,544+58+28) # Back to Style
     assert current_menu()==fw.address('smith_style_items')
-    tap(120,200) # Dismiss the side menu.
+    assert len(children('smith_style_items'))==5
+    tap(120,200)
     fw.call('ui_mode_menu')
     fw.call('menu_push_submenu',fw.address('antenna_count_items'))
-    tap(360,544+3*50+25)
+    tap(740,7*48+24)
     assert fw.read_symbol('antenna_auto_count')==bytes([7])
-    tap(120,544+4*50+25)
+    tap(740,9*48+24)
     assert current_menu()==fw.address('smith_top')
     fw.call('ui_mode_normal')
-    tap(180,560)
+    tap(180,440)
     assert current_menu()==fw.address('antenna_range_items')
-    tap(120,544+3*58+28)  # Range row 6, Back
+    tap(740,6*58+28)
     assert fw.read_symbol('ui_mode')==bytes([0])
-    fw.call('ui_mode_menu')
-    tap(120,544+58+28)  # Style
-    tap(120,544+58+28)  # Orientation
-    tap(120,544+28)     # Landscape
-    assert fw.read_symbol('panel_portrait')==bytes([0])
     fw.call('menu_measurement_cb',0)
     # Select either attribute repeatedly without leaving the combined menu.
     fw.call('ui_mode_menu')

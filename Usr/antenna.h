@@ -28,12 +28,11 @@ void delay_rotation(uint32_t hz, float ps, float *cosine, float *sine);
 extern uint8_t antenna_scale;
 extern unsigned antenna_low, antenna_high;
 void bold_mhz(unsigned hz,int right,int y,uint16_t color);
-extern uint32_t antenna_sweep_ms, generator_step_ms;
+extern uint32_t antenna_sweep_ms;
 extern const uint16_t antenna_marker_colors[MARKER_COUNT];
 
-enum { MODE_SWR, MODE_SMITH, MODE_VNA, MODE_CW=4, MODE_GENERATOR };
+enum { MODE_SWR, MODE_SMITH, MODE_VNA, MODE_CW=4 };
 extern uint32_t full_redraw_ms, partial_redraw_ms;
-extern uint8_t smith_portrait;
 extern uint8_t instrument_mode;
 unsigned mode_point_limit(void);
 unsigned mode_frequency_limit(void);

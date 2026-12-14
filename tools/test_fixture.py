@@ -50,7 +50,8 @@ capture(0)
 assert mask()!=7 and len(f.writes)==before
 f=boot(f)
 assert mask()==7 and f.read_symbol('fixture')==saved[2]
-f.call('lcr_restore',2430000)
+f.set_field('lcr_hz',0,'<I',2430000)
+f.call('fixture_recall')
 assert not mask()
 for i in range(3):capture(i)
 assert mask()==7 and not f.writes
@@ -69,7 +70,7 @@ for i in (1,3):
     assert mask()==7 and f.read_symbol('fixture')==saved[i]
 print('Passed independent fixture presets, flash reboot, incomplete replacement, custom Hz, failed write and selective reset.')
 
-# Restore the meter from either generator, including its calibration page.
+# Restore the meter from CW or a legacy generator session, including its calibration page.
 for mode in (4,5):
     f.set_field('instrument_mode',0,'B',mode)
     f.set_field('sweep_enabled',0,'B',1)
@@ -79,7 +80,7 @@ for mode in (4,5):
     events=[]
     f.hooks[f.address('si5351_enable_output')&~1]=lambda:events.append(f.read_symbol('rf_output_mask')[0]) or 0
     f.hooks[f.address('set_frequency')&~1]=lambda:events.append(f.cpu.reg_read(UC_ARM_REG_R0)) or 0
-    f.call('menu_invoke',2)
+    f.call('menu_invoke',1)
     assert events==[0xff,int.from_bytes(f.read_symbol('lcr_hz'),'little')], events
     assert not f.read_symbol('sweep_enabled')[0]
     f.call('lcr_action',1)
@@ -100,4 +101,4 @@ for mode in (4,5):
     f.call('session_poll',1,instruction_limit=12_000_000)
     f=boot(f)
     assert not f.call('lcr_open')
-print('Passed meter startup, frequency, fixture and Back from both generators.')
+print('Passed meter startup, frequency, fixture and Back from ordinary and legacy sessions.')

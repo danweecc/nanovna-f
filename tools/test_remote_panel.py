@@ -24,14 +24,13 @@ def command(*args):
     return wire.decode().strip()
 
 assert command("panel")=="panel 1"
-for portrait,w,h in [(0,800,480),(1,480,800)]:
-    fw.set_field("panel_portrait",0,"B",portrait)
-    assert command(w,0)=="Busy" and command(0,h)=="Busy"
-    assert command(w-1,h-1)=="OK" and command(0,0)=="Busy"
-    assert fw.call("touch_check")==2
-    fw.call("touch_position",base,base+4)
-    assert struct.unpack("<ii",fw.read(base,8))==(w//2-1,h//2-1)
-    assert fw.call("touch_check")==3
+w,h=800,480
+assert command(w,0)=="Busy" and command(0,h)=="Busy"
+assert command(w-1,h-1)=="OK" and command(0,0)=="Busy"
+assert fw.call("touch_check")==2
+fw.call("touch_position",base,base+4)
+assert struct.unpack("<ii",fw.read(base,8))==(w//2-1,h//2-1)
+assert fw.call("touch_check")==3
 
 for key,event in [(-1,16),(-2,32),(-3,1),(-4,1)]:
     assert command(key,0)=="OK"
@@ -44,4 +43,4 @@ hook("CDC_Transmit_FS",lambda:1)
 fw.set_field("panel_frame",0,"I",fw.address("cOutputBuffer"))
 fw.call("panel_frame_poll")
 assert not any(fw.read_symbol("panel_frame")) and not any(fw.read_symbol("panel_streaming"))
-print("ARM panel probe, bounds, portrait/landscape coordinates, press/release, lever keys and frame cleanup passed")
+print("ARM panel probe, bounds, landscape coordinates, press/release, lever keys and frame cleanup passed")

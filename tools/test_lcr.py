@@ -8,6 +8,8 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_AR
 fw=Firmware(sys.argv[1])
 def hook(name, callback):
     fw.hooks[fw.address(name)&~1]=callback
+    if name=='nt35510_fill' and name+'.part.0' in fw.symbols:
+        fw.hooks[fw.address(name+'.part.0')&~1]=callback
 def stub():
     return 0
 def word(name):
@@ -33,7 +35,7 @@ def acquire():
     return 0
 hook('acquire_point',acquire)
 hook('HAL_GetTick',lambda: now)
-for k in ('nt35510_fill','meter_digit','menu_text','menu_text_at','draw_menu_button','osDelay',
+for k in ('nt35510_fill','meter_digit','menu_text','menu_text_at','draw_menu_button','osDelay','vTaskDelay',
           'si5351_enable_output','HAL_GPIO_WritePin'):
     hook(k,stub)
 def poll():
@@ -43,10 +45,11 @@ def poll():
 def press(row):
     fw.call('menu_invoke',row,instruction_limit=10_000_000)
 assert fw.call('antenna_set_grid',100_000,10_100_000,501)
+for addr in (0x60000000,0x60020000):fw.cpu.mem_map(addr,4096)
 state=fw.read_symbol('current_props')
 fw.set_field('ui_mode',0,'B',1)
 fw.set_field('menu_stack',0,'<I',fw.address('menu_utilities'))
-press(2)
+press(1)
 assert fw.call('lcr_open')
 poll()
 assert calls==[1_000_000]*4
@@ -69,20 +72,18 @@ def erase():
     return 0
 hook('meter_digit',glyph)
 hook('nt35510_fill',erase)
-for portrait in (1,0):
-    fw.set_field('panel_portrait',0,'B',portrait)
-    fw.cpu.mem_write(fw.address('meter_cache'),bytes(140))
-    decimal=None
-    for u in (9.99,10.01,99.99,100.01,1.001,.999,.95,9):
-        source=lambda hz:gamma(2+1j*math.tau*hz*u*1e-6)
-        poll()
-        reading=cache()[0].split()
-        assert reading[2]==('nH' if u==.95 else 'uH'),reading
-        assert ''.join(cells[k] for k in sorted(cells))==reading[1],(cells,reading)
-        assert len(reading[1].split('.')[1])==1
-        pos=next(k for k in cells if cells[k]=='.')
-        if decimal is None:decimal=pos
-        assert pos==decimal and min(cells)>=(26 if portrait else 226) and max(cells)+46<=(372 if portrait else 572)
+fw.cpu.mem_write(fw.address('meter_cache'),bytes(140))
+decimal=None
+for u in (9.99,10.01,99.99,100.01,1.001,.999,.95,9):
+    source=lambda hz:gamma(2+1j*math.tau*hz*u*1e-6)
+    poll()
+    reading=cache()[0].split()
+    assert reading[2]==('nH' if u==.95 else 'uH'),reading
+    assert ''.join(cells[k] for k in sorted(cells))==reading[1],(cells,reading)
+    assert len(reading[1].split('.')[1])==1
+    pos=next(k for k in cells if cells[k]=='.')
+    if decimal is None:decimal=pos
+    assert pos==decimal and min(cells)>=226 and max(cells)+46<=572
 hook('meter_digit',stub)
 hook('nt35510_fill',stub)
 source=lambda hz: gamma(3-1j/(math.tau*hz*100e-12))
@@ -137,7 +138,7 @@ press(7)
 assert not fw.call('lcr_open') and fw.call('antenna_points')==501
 assert fw.read_symbol('current_props')==state
 # The frequency editor must use the component frequency and leave chart bounds alone.
-press(2)
+press(1)
 for k in ('draw_keypad','draw_numeric_input','redraw_frame','request_to_redraw_grid','touch_start_watchdog'):
     hook(k,stub)
 fw.call('ui_mode_keypad',17)
@@ -145,7 +146,7 @@ fw.cpu.mem_write(fw.address('kp_buf'),b'2.43\0')
 fw.call('keypad_click',12)
 assert word('lcr_hz')==2_430_000
 fw.cpu.mem_write(fw.address('kp_buf'),b'10\0')
-fw.call('keypad_click',13)
+fw.call('keypad_click',11)  # 10 GHz exceeds the meter limit
 assert word('lcr_hz')==2_430_000
 assert fw.read_symbol('current_props')==state
 
@@ -163,7 +164,7 @@ for target in (0,1,-1,.4-.25j,-.7+.2j,.95j):
 for count in (101,501):
     assert fw.call('antenna_set_grid',100_000,10_100_000,count)
     i=count//2
-    for k,z in enumerate([.02+.01j,-.12+0j,1.2+0j]):
+    for k,z in enumerate([.02+.01j,-.14+0j,.72+0j]):
         if count==101: fw.cpu.mem_write(fw.address('current_props')+420+8*(k*101+i),pack(z))
         else:
             p=fw.address('tracking') if k==2 else fw.address('current_props')+420+2004*k

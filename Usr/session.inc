@@ -2,7 +2,6 @@
  * The sweep/UI mutex also protects the shared LCD transfer buffer. */
 extern uint32_t HAL_GetTick(void);
 extern uint8_t marker_tracking, search_minimum;
-extern int8_t cal_auto_interpolate;
 extern int32_t frequency_offset;
 uint32_t session_generation;
 uint8_t session_io_error, session_restoring;
@@ -49,7 +48,7 @@ typedef struct {
   union { properties_t normal; antenna_slot_t antenna; } grid;
   marker_set_t sets[3];
   fixture_bank_t fixtures;
-  uint32_t step_ms, meter;
+  uint32_t reserved_step_ms, meter; /* Preserve offsets in older saved sessions. */
   uint32_t checksum;
 } session_t;
 _Static_assert(sizeof(session_t)<=8192-4,"internal session slot size");
@@ -61,7 +60,9 @@ static uint32_t session_pack(session_t *p)
   memset(p,0,sizeof *p);
   p->magic=SESSION_MAGIC;
   p->fixtures=fixture_bank;
-  p->step_ms=generator_step_ms;
+  /* Old step times were at most 1000. Preserve the calibration source
+   * in the unused high byte without changing the session layout. */
+  p->reserved_step_ms=(uint32_t)cal_source<<24;
   p->meter=lcr_hz | ((uint32_t)lcr_open()<<31);
   memcpy(p->sets,marker_sets,sizeof marker_sets);
   p->display=config;
@@ -72,7 +73,7 @@ static uint32_t session_pack(session_t *p)
   p->excluded_slots=excluded_auto_slots;
   p->kind=antenna_auto_kind; p->count=antenna_auto_count;
   p->sinc=antenna_sinc; p->thin=antenna_thin; p->scale=antenna_scale | (zero_modes<<1);
-  p->tags=antenna_tags_hidden | (smith_portrait<<1) | (highlight_ham<<2) | (marker_table<<4); p->smith=smith_value_format | (instrument_mode<<4); p->delta=marker_delta;
+  p->tags=antenna_tags_hidden | (highlight_ham<<2) | (marker_table<<4); p->smith=smith_value_format | (instrument_mode<<4); p->delta=marker_delta;
   p->track=marker_tracking; p->minimum=search_minimum; p->interpolate=cal_auto_interpolate;
   marker_t *bank;
   if(p->dense){
@@ -96,7 +97,7 @@ static uint32_t session_pack(session_t *p)
 static int session_read(int copy,session_t *p)
 {
   /* v5 adds a frequency to each saved marker set. The grid size is unchanged. */
-  static const uint16_t ends[]={offsetof(session_t,checksum),offsetof(session_t,checksum)-12,offsetof(session_t,step_ms)-12,offsetof(session_t,fixtures)-12,offsetof(session_t,sets)};
+  static const uint16_t ends[]={offsetof(session_t,checksum),offsetof(session_t,checksum)-12,offsetof(session_t,reserved_step_ms)-12,offsetof(session_t,fixtures)-12,offsetof(session_t,sets)};
   for(unsigned i=0;;i++){
     if(i==5)return 0;
     unsigned end=ends[i];
@@ -110,7 +111,7 @@ static int session_read(int copy,session_t *p)
       /* Each old set held seven frequencies followed by four option bytes. */
       uint8_t *old=(uint8_t *)p->sets;
       const unsigned stride=sizeof(marker_set_t)-4;
-      memmove(&p->fixtures,old+3*stride,sizeof p->fixtures+sizeof p->step_ms+sizeof p->meter);
+      memmove(&p->fixtures,old+3*stride,sizeof p->fixtures+sizeof p->reserved_step_ms+sizeof p->meter);
       for(int j=2;j>=0;j--){
         memmove(&p->sets[j].kind,old+j*stride+7*4,4);
         memmove(p->sets[j].hz,old+j*stride,7*4);
@@ -120,20 +121,18 @@ static int session_read(int copy,session_t *p)
     break;
   }
   return
-    (p->smith>>4)<=MODE_GENERATOR && p->display.light_theme<THEME_COUNT && p->count<=MARKER_COUNT &&
+    (p->smith>>4)<=5 && p->display.light_theme<THEME_COUNT && p->count<=MARKER_COUNT &&
     p->selected_trace>=-1 && p->selected_trace<TRACES_MAX &&
     (p->dense || (p->grid.normal._sweep_points>=2 && p->grid.normal._sweep_points<=SWEEP_POINTS));
 }
 static int session_apply(const session_t *p)
 {
-  int old_interpolate=cal_auto_interpolate;
-  cal_auto_interpolate=0;
   uint8_t old_mode=instrument_mode;
-  int retired_receiver=(p->smith>>4)==3;
-  /* An old receive-only session must not enable a generator output on restart. */
-  instrument_mode=retired_receiver?MODE_CW:p->smith>>4;
+  /* Retired receiver (3) and sweep generator (5) reopen as stopped CW. */
+  unsigned saved_mode=p->smith>>4;
+  instrument_mode=saved_mode>MODE_VNA?MODE_CW:saved_mode;
   if(p->dense){
-    if(!antenna_decode_slot(&p->grid.antenna)){ instrument_mode=old_mode; cal_auto_interpolate=old_interpolate; return 0; }
+    if(!antenna_decode_slot(&p->grid.antenna)){ instrument_mode=old_mode; return 0; }
   }else{
     antenna_leave_dense();
     active_props=&current_props;
@@ -143,15 +142,16 @@ static int session_apply(const session_t *p)
   }
   memcpy(marker_sets,p->sets,sizeof marker_sets);
   fixture_bank=p->fixtures;
-  generator_step_ms=p->step_ms>=2 && p->step_ms<=1000?p->step_ms:2;
+  unsigned source=p->reserved_step_ms>>24;
+  cal_source=source<=SAVEAREA_MAX?source:0;
   config=p->display;
   antenna_low=p->low; antenna_high=p->high; frequency_offset=p->offset;
   lastsaveid=p->slot; uistat.current_trace=p->selected_trace; previous_marker=p->prior_marker;
   /* Ignore the old output-enable byte, including in pre-14.34 records. */
   sweep_enabled=instrument_mode<MODE_CW;
   antenna_auto_kind=p->kind; antenna_auto_count=p->count;
-  antenna_sinc=p->sinc; antenna_thin=p->thin; antenna_scale=p->scale&1; zero_modes=(p->scale>>1)&1; antenna_tags_hidden=p->tags&1; smith_portrait=(p->tags>>1)&1;
-  /* Older sessions stored the two highlight switches in bits 2 and 3. */
+  antenna_sinc=p->sinc; antenna_thin=p->thin; antenna_scale=p->scale&1; zero_modes=(p->scale>>1)&1; antenna_tags_hidden=p->tags&1;
+  /* Ignore the old Smith rotation flag in bit 1. Older sessions stored the two highlight switches in bits 2 and 3. */
   highlight_ham=(p->tags & 0x0c)!=0;
   marker_table=(p->tags>>4)&1;
   smith_value_format=p->smith&15; marker_delta=p->delta; marker_tracking=p->track;

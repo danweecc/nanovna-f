@@ -62,6 +62,10 @@
 
 /* Private define ------------------------------------------------------------*/
 
+#ifdef NANOVNA_HW32
+#define BAT_CONTROL_Pin GPIO_PIN_15
+#define BAT_CONTROL_GPIO_Port GPIOA
+#endif
 #define BAT_ADC_Pin GPIO_PIN_0
 #define BAT_ADC_GPIO_Port GPIOC
 #define LED_PWM_Pin GPIO_PIN_2

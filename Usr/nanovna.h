@@ -31,9 +31,9 @@ extern int8_t welcom_8bit[];
 #ifdef NANOVNA_DEVELOPMENT_BUILD
 #ifdef NANOVNA_HW32
 #include "clock32.h"
-#define APP_VERSION "0.2.0-base14.61-hw32"
+#define APP_VERSION "0.2.0-base14.66-hw32"
 #else
-#define APP_VERSION  "0.2.0-base14.61"
+#define APP_VERSION  "0.2.0-base14.66"
 #endif
 #else
 #define APP_VERSION  "v0.0.4"
@@ -104,7 +104,9 @@ SOLT校准方法使用12项误差修正模型，其中被测件的正向有6项�
 #define ETERM_ER 2 /* error term refrection tracking */
 #define ETERM_ET 3 /* error term transmission tracking */
 
-enum { CAL_CAPTURE_FAILED, CAL_CAPTURE_OK, CAL_CHECK_LOAD, CAL_CHECK_OPEN, CAL_CHECK_SHORT, CAL_CHECK_UNKNOWN };
+enum { CAL_CAPTURE_FAILED, CAL_CAPTURE_OK, CAL_CHECK_LOAD, CAL_CHECK_OPEN, CAL_CHECK_SHORT, CAL_CHECK_UNKNOWN,
+       CAL_CHECK_WARN, CAL_CHECK_CONFLICT };
+extern uint8_t fixture_mask,cal_accept_once;
 int cal_capture_guided(int type,int first);
 void cal_forget_age(void);
 int cal_guide_open(void);
@@ -441,6 +443,11 @@ int trace_find_extremum(int t, int start, int direction, int minimum);
 int caldata_save(int id);
 int caldata_recall(int id);
 const properties_t *caldata_ref(int id);
+const void *cal_slot_address(int id);
+extern int8_t cal_auto_interpolate;
+extern uint8_t cal_source; /* saved slot + 1, zero for local or unknown */
+int cal_select(int requested);
+void cal_grid_changed(void);
 
 int ref_flash_owned(unsigned slot,unsigned copy);
 int ref_flash_io(unsigned slot,unsigned copy,void *data,unsigned size,int write);

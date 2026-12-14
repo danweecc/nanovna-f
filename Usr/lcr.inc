@@ -3,7 +3,7 @@
 static const menuitem_t lcr_cal_items[],lcr_scan_items[];
 fixture_bank_t fixture_bank;
 static float fixture[3][2];
-static uint8_t fixture_mask;
+uint8_t fixture_mask;
 static const char *fixture_note;
 static uint32_t lcr_last;
 int lcr_running;
@@ -17,7 +17,7 @@ int lcr_open(void)
 {
   if(ui_mode!=UI_MENU)return 0;
   const menuitem_t *m=menu_stack[menu_current_level];
-  return m==lcr_items || m==lcr_cal_items || m==lcr_scan_items;
+  return (m==guard_items && guard_fixture) || m==lcr_items || m==lcr_cal_items || m==lcr_scan_items;
 }
 
 static int fixture_slot(void)
@@ -65,6 +65,7 @@ static void lcr_capture(int item)
   else{
     int k=cal_order[item];
     int status=lcr_standard(k,lcr_hz,fixture[k]);
+    if(status==CAL_CHECK_WARN){fixture_note=NULL;guard_prompt(item,1);return;}
     if(status==CAL_CAPTURE_OK){
       /* Start a fresh set only after the first accepted standard. */
       if(fixture_mask==7)fixture_mask=0;
@@ -75,6 +76,17 @@ static void lcr_capture(int item)
   }
   draw_menu();
 }
+static void guard_decide(int item)
+{
+  menu_current_level--;
+  selection=0;
+  cal_accept_once=item==1;
+  if(guard_fixture)lcr_capture(guard_step);
+  else menu_capture_standard(0);
+  cal_accept_once=0;
+}
+static const menuitem_t guard_items[]={
+ AC("RETRY",guard_decide),AC("\2ACCEPT\0ANYWAY",guard_decide),AB,AE};
 static const menuitem_t lcr_cal_items[]={
  AC("OPEN",lcr_capture),AC("SHORT",lcr_capture),AC("50 " S_OHM,lcr_capture),
  AC("RESET",lcr_capture),AB,AE};
@@ -104,11 +116,11 @@ enum { LCR_DECIMALS = 1, LCR_PREFIX_OFFSET = LCR_DECIMALS + 2 };
 static void meter_primary(const char *s,uint16_t color)
 {
   const char *old=meter_cache[0], *dot=strchr(s,'.'), *prev=strchr(old,'.');
-  int y=panel_portrait?152:111,unit=PLOT_RIGHT_OPEN-96;
+  int y=111,unit=PLOT_RIGHT_OPEN-96;
   if(!dot || !prev || *old!=*s){
     nt35510_fill(16,106,PLOT_RIGHT_OPEN-24,y+68-106,LCR_BG);
     if(!dot){meter_text(s,20,y+12,40,color);return;}
-    meter_text(*s=='I'?"Inductance":*s=='C'?"Capacitance":"Resistance",20,panel_portrait?110:128,32,color);
+    meter_text(*s=='I'?"Inductance":*s=='C'?"Capacitance":"Resistance",20,128,32,color);
     prev=NULL;
   }
   if(!prev || strcmp(dot+LCR_PREFIX_OFFSET,prev+LCR_PREFIX_OFFSET)){
@@ -126,7 +138,7 @@ static void meter_primary(const char *s,uint16_t color)
     else meter_digit(c,x,y,color,LCR_BG);
   }
 }
-static int meter_row(int row){return (panel_portrait?247:200)+(row-1)*55;}
+static int meter_row(int row){return (200)+(row-1)*55;}
 static void meter_line(unsigned row,const char *s,uint16_t color)
 {
   if(!strcmp(meter_cache[row],s))return;
@@ -143,7 +155,7 @@ static void meter_line(unsigned row,const char *s,uint16_t color)
         group_readout(text,sizeof text);
         strcpy(text+strlen(text),s+(point-text));
       }
-      int size=panel_portrait?32:40;
+      int size=40;
       int x=right-menu_width_at(text,size);
       nt35510_fill(176,y,x-176,size,LCR_BG);
       meter_text(text,x,y,size,color);
@@ -160,7 +172,7 @@ static void lcr_draw(void)
   mode_output();
   lcr_last=HAL_GetTick()-200;
   memset(meter_cache,0,sizeof meter_cache);
-  nt35510_fill(0,0,PLOT_RIGHT_OPEN,panel_portrait?PORTRAIT_MENU_TOP:PANEL_HEIGHT,LCR_BG);
+  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,LCR_BG);
   meter_text(menu==lcr_items?"LCR Meter":menu==lcr_cal_items?"Fixture calibration":"Resonance scan",20,9,36,0xffff);
   meter_text("PORT 1",PLOT_RIGHT_OPEN-110,14,28,0xfe8a);
   nt35510_fill(20,57,PLOT_RIGHT_OPEN-40,1,0x5b0d);
@@ -199,13 +211,13 @@ static void lcr_draw(void)
   }
   nt35510_fill(20,meter_row(1)-12,PLOT_RIGHT_OPEN-40,1,0x5b0d);
   for(int i=1;i<=3;i++){
-    int y=meter_row(i)+(panel_portrait?0:5);
+    int y=meter_row(i)+(5);
     meter_text(i==1?"Resistance":i==2?"Reactance":"Q factor",20,y,32,0xb618);
     if(i<3)meter_text(S_OHM,PLOT_RIGHT_OPEN-96,y,32,0xb618);
   }
   meter_text("Correction",20,meter_row(4),32,0xb618);
   nt35510_fill(20,meter_row(4)+49,PLOT_RIGHT_OPEN-40,1,0x5b0d);
-  meter_text("Series equivalent  /  Unpowered parts only",20,meter_row(4)+65,panel_portrait?24:28,0xb618);
+  meter_text("Series equivalent  /  Unpowered parts only",20,meter_row(4)+65,28,0xb618);
   if(!lcr_running)meter_text("PAUSED",PLOT_RIGHT_OPEN-235,14,28,0xf986);
 }
 
@@ -285,15 +297,14 @@ static void lcr_scan_point(void)
   if(resonance.done){
     if(resonance.crossing){
       meter_text("Estimate at first crossing",20,244,32,0x67d2);
-      if(panel_portrait)meter_hz(resonance.crossing,302);
-      else bold_mhz(resonance.crossing,PLOT_RIGHT_OPEN-20,292,0x5dff);
+      bold_mhz(resonance.crossing,PLOT_RIGHT_OPEN-20,292,0x5dff);
     }else meter_text("No crossing found",20,252,26,0xfe8a);
   }
 }
 void lcr_poll(void)
 {
   const menuitem_t *menu=menu_stack[menu_current_level];
-  if(!lcr_running || menu==lcr_cal_items){osDelay(5);return;}
+  if(!lcr_running || menu==guard_items || menu==lcr_cal_items){osDelay(5);return;}
   if(menu==lcr_scan_items){
     if(resonance.done)osDelay(5);else lcr_scan_point();
     return;

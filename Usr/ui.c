@@ -81,7 +81,7 @@ enum {
 
 enum {
   KM_START, KM_STOP, KM_CENTER, KM_SPAN, KM_CW, KM_SCALE, KM_REFPOS, KM_EDELAY,
-  KM_ANT_START, KM_ANT_STOP, KM_ANT_CENTER, KM_ANT_SPAN, KM_ANT_POINTS, KM_ANT_STEP, KM_ANT_LOW, KM_ANT_HIGH, KM_ANT_MARKER, KM_LCR, KM_STEP_TIME, KM_DATE, KM_TIME
+  KM_ANT_START, KM_ANT_STOP, KM_ANT_CENTER, KM_ANT_SPAN, KM_ANT_POINTS, KM_ANT_STEP, KM_ANT_LOW, KM_ANT_HIGH, KM_ANT_MARKER, KM_LCR, KM_DATE, KM_TIME
 };
 
 uint8_t ui_mode = UI_NORMAL;
@@ -146,7 +146,7 @@ static void button_edge(uint16_t pin)
     steps+=delta[old*4+phase];
     old=phase;
     if(steps<4 && steps>-4)return;
-    pin=steps>0?BIT_UP1:BIT_DOWN1;
+    pin=steps>0?BIT_DOWN1:BIT_UP1;
     steps=0;
     goto enqueue;
   }
@@ -457,8 +457,8 @@ touch_position(int *x, int *y)  // 真正的获取坐标
   int ly=31+(last_touch_y-config.touch_cal[1])*16/config.touch_cal[3];
   lx=lx<0?0:lx>=LCD_WIDTH?LCD_WIDTH-1:lx;
   ly=ly<0?0:ly>=LCD_HEIGHT?LCD_HEIGHT-1:ly;
-  *x=panel_portrait?LCD_HEIGHT-1-ly:lx;
-  *y=panel_portrait?lx:ly;
+  *x=lx;
+  *y=ly;
 }
 
 // type of menu item 
@@ -478,7 +478,15 @@ static void menu_move_back(void);
 
 
 static void menu_storage_error(const char *message);
-static const menuitem_t menu_cal_step[];
+static const menuitem_t menu_cal_step[],guard_items[];
+static uint8_t guard_step,guard_fixture;
+static void guard_prompt(int step,int fixture)
+{
+  guard_step=step;
+  guard_fixture=fixture;
+  selection=0;
+  menu_push_submenu(guard_items);
+}
 static const uint8_t cal_order[]={CAL_OPEN,CAL_SHORT,CAL_LOAD,CAL_ISOLN,CAL_THRU};
 static unsigned cal_step,cal_captured;
 static uint32_t cal_last_tick,cal_minutes;
@@ -513,7 +521,8 @@ static const char *cal_error_message(int result)
   case CAL_CHECK_LOAD:  return "Looks like a 50 " S_OHM " load. Check PORT 1.";
   case CAL_CHECK_OPEN:  return "Looks open. Check PORT 1.";
   case CAL_CHECK_SHORT: return "Looks shorted. Check PORT 1.";
-  case CAL_CHECK_UNKNOWN: return "Unclear reading. Check PORT 1 and retry.";
+  case CAL_CHECK_CONFLICT: return "Standards conflict. Check and retry.";
+  case CAL_CHECK_UNKNOWN: return "Unclear reading. Check and retry.";
   default: return "Reading failed. Check connection and retry.";
   }
 }
@@ -525,6 +534,7 @@ static void menu_capture_standard(int item)
   cal_feedback="Measuring...";
   draw_menu();
   int result=cal_capture_guided(cal_order[cal_step],cal_age_known || !cal_captured);
+  if(result==CAL_CHECK_WARN){cal_feedback=NULL;guard_prompt(cal_step,0);return;}
   if(result!=CAL_CAPTURE_OK){
     cal_feedback=cal_error_message(result);
     draw_menu();
@@ -567,7 +577,11 @@ static void
 menu_cal2_cb(int item)
 {
   switch (item) {
+  case 5: // AUTO CAL applies to subsequent grid changes.
+    cal_auto_interpolate=!cal_auto_interpolate;
+    break;
   case 1: // RESET
+    cal_source=0;
     cal_forget_age();
     cal_status = 0;
     break;
@@ -630,12 +644,13 @@ menu_measurement_cb(int item)
 {
   uint32_t lo=antenna_frequency(0),hi=antenna_frequency(antenna_points()-1);
   unsigned n=antenna_points();
-  if(item<0 || item==3 || item>MODE_GENERATOR)return;
+  if(item<0 || item==3 || item>MODE_CW)return;
   /* A generator requires an explicit start, even on re-selection.
    * Its stopped state must not pause the next analyser. */
   generator_exit(item>=MODE_CW?0:lo);
   if(item>=MODE_CW)sweep_enabled=FALSE;
   else if(instrument_mode>=MODE_CW)sweep_enabled=TRUE;
+  int old_mode=instrument_mode;
   instrument_mode=item;
   unsigned limit=mode_frequency_limit();
   if(lo>limit)lo=START_MIN;
@@ -644,6 +659,12 @@ menu_measurement_cb(int item)
 
   if(n!=antenna_points() || lo!=antenna_frequency(0) || hi!=antenna_frequency(antenna_points()-1))
     antenna_set_grid(lo,hi,n);
+  else if(item<MODE_CW && old_mode!=item &&
+          (old_mode>=MODE_CW || ((item==MODE_VNA)!=(old_mode==MODE_VNA)))){
+    /* A freshly measured, unsaved two-port solution also works for S11. */
+    int need_thru=item==MODE_VNA && !(cal_status&CALSTAT_ET);
+    if(need_thru || (cal_auto_interpolate && (cal_source || !cal_status)))cal_grid_changed();
+  }
   int t=item==MODE_SMITH?2:item==MODE_VNA?1:0;
   trace[t].channel=item==MODE_VNA;
   set_trace_type(t,item==MODE_SMITH?TRC_SMITH:item==MODE_SWR?TRC_SWR:TRC_LOGMAG);
@@ -1039,6 +1060,7 @@ const menuitem_t menu_cal[] = {
   { MT_CALLBACK, "CORRECTION", menu_cal2_cb },
   { MT_SUBMENU, "LOAD SLOT", menu_recall },
   { MT_SUBMENU, "SAVE SLOT", menu_save },
+  { MT_CALLBACK, "AUTO CAL", menu_cal2_cb },
   { MT_CANCEL, S_LARROW" BACK", NULL },
   { MT_NONE, NULL, NULL } // sentinel
 };
@@ -1220,8 +1242,8 @@ static void menu_cw_cb(int item)
 
 static void menu_utility_cb(int item)
 {
-  static const unsigned char modes[]={MODE_CW, MODE_GENERATOR};
-  if((unsigned)item<sizeof modes)menu_measurement_cb(modes[item]);
+  (void)item;
+  menu_measurement_cb(MODE_CW);
 }
 static const menuitem_t lcr_items[];
 static void open_lcr(int item)
@@ -1233,7 +1255,6 @@ static void open_lcr(int item)
 }
 static const menuitem_t menu_utilities[] = {
   { MT_CALLBACK, "\2SIGNAL\0GENERATOR", menu_utility_cb },
-  { MT_CALLBACK, "\2SWEEP\0GENERATOR", menu_utility_cb },
   { MT_CALLBACK, "LCR METER", open_lcr },
   { MT_CANCEL, S_LARROW" BACK", NULL },
   { MT_NONE, NULL, NULL }
@@ -1298,7 +1319,7 @@ static void ensure_selection(void);
 static int menu_row_height(const menuitem_t *menu)
 {
   if(menu==antenna_count_items)return 24;
-  if(menu==antenna_manual_items || menu==antenna_remove_items)return panel_portrait?25:26;
+  if(menu==antenna_manual_items || menu==antenna_remove_items)return 26;
   return MENU_ROW_HEIGHT;
 }
 
@@ -1452,14 +1473,14 @@ const keypads_t *const keypads_mode_tbl[] = {
   keypads_scale, // scale
   keypads_scale, // respos
   keypads_scale, // electrical delay
-  keypads_freq,keypads_freq,keypads_freq,keypads_freq,keypads_scale,keypads_freq,keypads_scale,keypads_scale,keypads_freq,keypads_freq,keypads_scale
+  keypads_freq,keypads_freq,keypads_freq,keypads_freq,keypads_scale,keypads_freq,keypads_scale,keypads_scale,keypads_freq,keypads_freq
 #ifdef NANOVNA_HW32
   ,keypads_scale,keypads_scale
 #endif
 };
 
 const char *const keypad_mode_label[] = {
-  "START", "STOP", "CENTER", "SPAN", "CW FREQ", "SCALE", "REFPOS", "EDELAY", "START", "STOP", "CENTRE", "SPAN", "POINTS", "STEP", "LOWER SWR", "UPPER SWR", "MARKER FREQ", "TEST FREQUENCY", "STEP TIME (2-1000 ms)"
+  "START", "STOP", "CENTER", "SPAN", "CW FREQ", "SCALE", "REFPOS", "EDELAY", "START", "STOP", "CENTRE", "SPAN", "POINTS", "STEP", "LOWER SWR", "UPPER SWR", "MARKER FREQ", "TEST FREQUENCY"
 #ifdef NANOVNA_HW32
   ,"DATE YYYYMMDD","TIME HHMMSS"
 #endif
@@ -1549,7 +1570,7 @@ draw_numeric_input(const char *buf)
       int valid=value>=2 && value<=mode_point_limit() && value==(unsigned)value;
       unsigned count=valid?(unsigned)value:draft.points;
       if(count>=2){
-        nt35510_fill(16,232,(panel_portrait?VIEW_WIDTH:EDITOR_LEFT)-16,instrument_mode==MODE_GENERATOR?140:112,0x10c4);
+        nt35510_fill(16,232,(EDITOR_LEFT)-16,112,0x10c4);
         sampling_rows(count,valid);
       }
     }
@@ -1662,10 +1683,10 @@ static void draw_menu_button(const menuitem_t *menu, int i)
 {
   if (i < 0 || i >= MENU_MAX_ROWS || menu[i].type == MT_BLANK) return;
   const char *l1, *l2;
-  int left=panel_portrait?(i%2)*(VIEW_WIDTH/2):PLOT_RIGHT_OPEN;
-  int width=panel_portrait?VIEW_WIDTH/2:PANEL_MENU_WIDTH;
+  int left=PLOT_RIGHT_OPEN;
+  int width=PANEL_MENU_WIDTH;
   int row=menu_row_height(menu);
-  int top=panel_portrait?PORTRAIT_MENU_TOP+i/2*2*row:2*row*i;
+  int top=2*row*i;
   uint16_t bg = config.menu_normal_color;
   uint16_t fg = 0x0000;
   // focus only in MENU mode but not in KEYPAD mode
@@ -1698,7 +1719,6 @@ static void draw_menu_button(const menuitem_t *menu, int i)
   }
   if(menu==vna_view_items && i==(trace[uistat.current_trace].type==TRC_PHASE))fg=0xfe8a;
   if(menu==menu_channel && i==trace[uistat.current_trace].channel)fg=0xfe8a;
-  if(menu==orientation_items && i==smith_portrait)fg=0xfe8a;
   if(menu==lcr_items && ((i==1 && lcr_hz==100000) || (i==2 && lcr_hz==1000000) ||
                          (i==3 && lcr_hz==10000000)))fg=0xfe8a;
   if (menu == theme_items && i == config.light_theme) fg = 0xfe8a;
@@ -1707,6 +1727,10 @@ static void draw_menu_button(const menuitem_t *menu, int i)
   framed_button(left+1,top+1,width-2,row*2-2,bg);
   if(brightness_selected)nt35510_fill(left+8,top+16,4,24,fg);
   const char *caption=menu[i].label;
+  if(menu==menu_cal && i==5){
+    caption=cal_auto_interpolate?"\2AUTO CAL\0ON":"\2AUTO CAL\0OFF";
+    if(cal_auto_interpolate)fg=0x67d2;
+  }
   if(menu[i].reference==generator_output){
     caption=sweep_enabled?"\2STOP\0OUTPUT":"\2START\0OUTPUT";
     fg=sweep_enabled?0xf986:0x67d2;
@@ -1798,17 +1822,6 @@ menu_select_touch(int i)
 
 static int marker_footer_hit(int x,int y)
 {
-  if(panel_portrait){
-    if(y<SMITH_MARKER_TOP || y>=SMITH_MARKER_TOP+MARKER_COUNT*SMITH_MARKER_ROW_HEIGHT)return 0;
-    int row=(y-SMITH_MARKER_TOP)/SMITH_MARKER_ROW_HEIGHT;
-    marker_t *bank=antenna_marker_bank();
-    for(int m=0;m<MARKER_COUNT;m++)if(bank[m].enabled && row--==0){
-      previous_marker=active_marker;
-      active_marker=m;
-      return 1;
-    }
-    return 0;
-  }
   return instrument_mode<MODE_CW && x<FREQUENCY_LABEL_X && y>=MARKER_READOUT_HIT_TOP &&
     active_marker>=0 && active_marker<MARKER_COUNT && antenna_marker_bank()[active_marker].enabled;
 }
@@ -1827,7 +1840,7 @@ menu_apply_touch(void)
     draw_menu();
     return;
   }
-  if(!panel_portrait && antenna_active() && !antenna_panel_open() && !cal_guide_open() && marker_footer_hit(touch_x*2,touch_y*2)){
+  if(antenna_active() && !antenna_panel_open() && !cal_guide_open() && marker_footer_hit(touch_x*2,touch_y*2)){
     enter_menu(antenna_marker_items);
     touch_wait_stable_release();
     return;
@@ -1846,9 +1859,7 @@ menu_apply_touch(void)
       continue;
     int row=menu_row_height(menu);
     int y = row*i;
-    if (panel_portrait ? (touch_y>=PORTRAIT_MENU_TOP/2 &&
-        i==2*((touch_y-PORTRAIT_MENU_TOP/2)/row)+(touch_x>=VIEW_WIDTH/4)) :
-        (y<=touch_y && touch_y<y+row && LCD_WIDTH-60<touch_x)) {
+    if ((y<=touch_y && touch_y<y+row && LCD_WIDTH-60<touch_x)) {
       menu_select_touch(i);
       return;
     }
@@ -1868,15 +1879,14 @@ draw_menu(void)
   if(menu==menu_brightness && !memchr(brightness_levels,config.brightness,sizeof brightness_levels)){
     char buf[20];
     snprintf(buf,sizeof buf,"Current %u%%",config.brightness);
-    menu_text_at(buf,panel_portrait?12:PLOT_RIGHT_OPEN+7,panel_portrait?PORTRAIT_MENU_TOP+180:354,0xfe8a,0,20);
+    menu_text_at(buf,PLOT_RIGHT_OPEN+7,354,0xfe8a,0,20);
   }
 }
 
 void
 erase_menu_buttons(void)
 {
-  if(panel_portrait)nt35510_fill(0,PORTRAIT_MENU_TOP,VIEW_WIDTH,VIEW_HEIGHT-PORTRAIT_MENU_TOP,0);
-  else nt35510_fill(PLOT_RIGHT_OPEN,0,PANEL_MENU_WIDTH,PANEL_HEIGHT,0);
+  nt35510_fill(PLOT_RIGHT_OPEN,0,PANEL_MENU_WIDTH,PANEL_HEIGHT,0);
 }
 
 void
@@ -2070,7 +2080,6 @@ ui_mode_keypad(int _keypad_mode)
   case KM_DATE:initial=clock_edit.date;break;
   case KM_TIME:initial=clock_edit.time;break;
 #endif
-  case KM_STEP_TIME:initial=generator_step_ms;break;
   case KM_LCR:initial=lcr_hz;break;
   case KM_ANT_MARKER:{
     marker_t *m=&antenna_marker_bank()[marker_edit_slot];
@@ -2093,8 +2102,7 @@ ui_mode_keypad(int _keypad_mode)
   else if(keypad_mode==KM_EDELAY)snprintf(kp_buf,sizeof kp_buf,"%d",uistat.value);
   else snprintf(kp_buf,sizeof kp_buf,"%u",initial);
   kp_index=strlen(kp_buf);replace_entry=1;entry_error[0]=0;
-  if(panel_portrait)nt35510_fill(0,EDITOR_TOP,VIEW_WIDTH,VIEW_HEIGHT-EDITOR_TOP,0x10c4);
-  else if(keypad_mode==KM_ANT_POINTS || keypad_mode==KM_ANT_STEP)
+  if(keypad_mode==KM_ANT_POINTS || keypad_mode==KM_ANT_STEP)
     nt35510_fill(EDITOR_LEFT,0,PANEL_WIDTH-EDITOR_LEFT,PANEL_HEIGHT,0x10c4);
   framed_button(EDITOR_LEFT,EDITOR_TOP,EDITOR_WIDTH,EDITOR_HEIGHT,0x10c4);
   draw_keypad();
@@ -2729,7 +2737,7 @@ ui_process_touch(void)
         }
         x*=2; y*=2;
         int frequency_axis = (y>=ANTENNA_PLOT_BOTTOM-2 && y<ANTENNA_PLOT_BOTTOM+18) ||
-          (y>=ANTENNA_PLOT_BOTTOM+18 && (!panel_portrait || y<ANTENNA_PLOT_BOTTOM+40) && x>=FREQUENCY_LABEL_X && x<TAG_BUTTON_X);
+          (y>=ANTENNA_PLOT_BOTTOM+18 && x>=FREQUENCY_LABEL_X && x<TAG_BUTTON_X);
         int swr_axis = instrument_mode==MODE_SWR && x>=0 && x<38 && y>=ANTENNA_PLOT_TOP && y<ANTENNA_PLOT_BOTTOM-2;
         if(instrument_mode<MODE_CW && (frequency_axis || swr_axis) &&
            (antenna_tags_hidden || antenna_pick_marker(x,y)<0)){

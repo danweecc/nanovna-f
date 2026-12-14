@@ -1,6 +1,8 @@
 /* Independent, read-only saved plot. The live sweep continues under the
  * menu, so never borrow live samples, marker positions or calibration. */
-enum { VIEW_LEFT=12, VIEW_TOP=TRACE_VIEW_TOP, VIEW_BOTTOM=TRACE_VIEW_BOTTOM, VIEW_RADIUS=(VIEW_BOTTOM-VIEW_TOP)/2 };
+enum { VIEW_LEFT=12, VIEW_TOP=TRACE_VIEW_TOP, VIEW_BOTTOM=TRACE_VIEW_BOTTOM, VIEW_RADIUS=(VIEW_BOTTOM-VIEW_TOP)/2,
+       /* Keep the frequency labels clear of dips near 1:1 SWR. */
+       TRACE_AXIS_BOTTOM=VIEW_BOTTOM-20, AXIS_HEIGHT=TRACE_AXIS_BOTTOM-VIEW_TOP };
 static int view_x(unsigned i)
 {
   return VIEW_LEFT+i*(PLOT_RIGHT_OPEN-12-VIEW_LEFT)/(saved_view.count-1);
@@ -37,7 +39,7 @@ void trace_plot(const char *name)
   int right=PLOT_RIGHT_OPEN-12;
   char buf[64],a[20],b[20];
   snprintf(buf,sizeof buf,"%s   %u pts   %s",name,n,mode_unit());
-  menu_text(view_selected && !panel_portrait?name:buf,12,5,INK,BACK);
+  menu_text(view_selected?name:buf,12,5,INK,BACK);
   unsigned span=saved_view.stop-saved_view.start;
   int low=1,high=2;
   if(smith){
@@ -57,20 +59,20 @@ void trace_plot(const char *name)
       if(v>high)high=v<=5?5:v<=10?10:20;
     }
     for(int i=0;i<=4;i++){
-      int y=VIEW_TOP+i*VIEW_RADIUS/2;
+      int y=VIEW_TOP+i*AXIS_HEIGHT/4;
       nt35510_fill(VIEW_LEFT,y,right-VIEW_LEFT+1,1,0x4aeb);
       snprintf(buf,sizeof buf,"%.4g",high-(high-low)*i*0.25);
-      view_axis(VIEW_LEFT+5,y+(i==4?-35:3),buf);
+      view_axis(VIEW_LEFT+5,y+(i==4?-18:3),buf);
     }
     /* Keep integer-Hz ticks distinct, even on spans shorter than 4 Hz. */
     unsigned divisions=span<4?span:4;
     for(unsigned i=0;i<=divisions;i++){
       int x=VIEW_LEFT+(right-VIEW_LEFT)*i/(divisions?divisions:1);
-      nt35510_fill(x,VIEW_TOP,1,2*VIEW_RADIUS+1,0x4aeb);
+      nt35510_fill(x,VIEW_TOP,1,AXIS_HEIGHT+1,0x4aeb);
       uint32_t hz=saved_view.start+(uint64_t)span*i/(divisions?divisions:1);
       mhz(buf,sizeof buf,hz,endpoint_digits(hz));
       int width=8*strlen(buf);
-      view_axis(limit(x-width/2,VIEW_LEFT+5,right-width-5),VIEW_BOTTOM-18,buf);
+      view_axis(limit(x-width/2,VIEW_LEFT+5,right-width-5),TRACE_AXIS_BOTTOM+4,buf);
     }
   }
   int px=0,py=0;
@@ -80,7 +82,7 @@ void trace_plot(const char *name)
     else{
       x=view_x(i);
       float v=fmaxf(low,fminf(high,scalar(&saved_view,i)));
-      y=VIEW_BOTTOM-(int)((v-low)*(2*VIEW_RADIUS)/(high-low));
+      y=TRACE_AXIS_BOTTOM-(int)((v-low)*AXIS_HEIGHT/(high-low));
     }
     if(i)nt35510_line(px,py,x,y,GOLD);
     if(view_selected && i==view_cursor)nt35510_fill(x-3,y-3,7,7,0x5dff);
@@ -93,8 +95,8 @@ void trace_plot(const char *name)
   if(span%(n-1))snprintf(buf,sizeof buf,"Step ~%.*f Hz",span/(n-1)>=1000000000u?1:3,(double)span/(n-1));
   else snprintf(buf,sizeof buf,"Step  %u Hz",span/(n-1));
   group_readout(buf,sizeof buf);
-  nt35510_drawstring(&font_10x20,buf,panel_portrait?12:right-10*strlen(buf),
-                      VIEW_BOTTOM+(panel_portrait?36:9),INK,BACK);
+  nt35510_drawstring(&font_10x20,buf,right-10*strlen(buf),
+                      VIEW_BOTTOM+9,INK,BACK);
   if(!view_selected)return;
   unsigned hz=saved_view.start+(uint64_t)(saved_view.stop-saved_view.start)*view_cursor/(n-1);
   mhz(a,sizeof a,hz,6);
@@ -102,5 +104,5 @@ void trace_plot(const char *name)
   if(isfinite(v))snprintf(b,sizeof b,"%.2f",v);
   else strcpy(b,S_INFINITY);
   snprintf(buf,sizeof buf,"%s MHz   %s %s",a,b,mode_unit());
-  nt35510_drawstring(&font_12x24,buf,panel_portrait?12:right-12*strlen(buf),panel_portrait?508:9,0x5dff,BACK);
+  nt35510_drawstring(&font_12x24,buf,right-12*strlen(buf),9,0x5dff,BACK);
 }

@@ -1,6 +1,6 @@
 /* capture tiles <previous sequence>, zero for a key frame. All binary fields
  * are little endian. The checksum covers record headers and payloads. */
-extern uint32_t capture_dirty[25];
+extern uint32_t capture_dirty[VIEW_HEIGHT/32];
 extern unsigned capture_sequence;
 static unsigned tile_request,tile_base,tile_width;
 static uint16_t palette[256];

@@ -61,7 +61,7 @@ for phases in ((2,3,2,0,1,3),(1,0,2,3)):
         fw.call('HAL_GPIO_EXTI_Callback',128)
 assert get(fw.address('press_write'))==2
 q=fw.address('press_queue')
-assert {get(q)&65535,get(q+8)&65535}=={128,512}
+assert (get(q)&65535,get(q+8)&65535)==(128,512)  # down then up
 print('Passed target, unset, leap day, rollover, invalid dates and encoder.')
 if readonly:
     assert clock('20261213','135759')=='ERR time'
@@ -95,7 +95,7 @@ fw.set_field('menu_current_level',0,'B',0)
 put(fw.address('menu_stack'),fw.address('menu_system'))
 fw.call('clock_action',1)
 assert get(fw.address('clock_edit'))==20261213
-for mode,value in [(19,'20280229'),(20,'080705')]:
+for mode,value in [(18,'20280229'),(19,'080705')]:
     fw.set_field('ui_mode',0,'B',1)
     fw.call('ui_mode_keypad',mode,instruction_limit=6000000)
     for digit in value:fw.call('keypad_click',int(digit)+1)

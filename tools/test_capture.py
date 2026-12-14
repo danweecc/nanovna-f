@@ -80,8 +80,8 @@ def saved(i):
     assert len(data)>=size
     return bytes(data[:size])
 
-for index,(width,height) in enumerate([(800,480),(480,800)],1):
-    fw.set_field('panel_portrait',0,'B',index-1)
+width,height=800,480
+for index in (1,2):
     wire.clear()
     events.clear()
     pixels=0
