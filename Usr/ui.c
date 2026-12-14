@@ -146,7 +146,9 @@ static void button_edge(uint16_t pin)
     steps+=delta[old*4+phase];
     old=phase;
     if(steps<4 && steps>-4)return;
-    pin=steps>0?BIT_DOWN1:BIT_UP1;
+    /* Only menu navigation runs opposite to marker movement. */
+    if(ui_mode==UI_MENU)steps=-steps;
+    pin=steps>0?BIT_UP1:BIT_DOWN1;
     steps=0;
     goto enqueue;
   }
@@ -2776,6 +2778,7 @@ ui_process(void)
   panel_frame_poll();
   uint32_t irq_state = __get_PRIMASK();
   __disable_irq();
+  uint8_t chart_input = ui_mode==UI_NORMAL;
   uint8_t requested = operation_requested;
   if (requested & OP_TOUCH) {
     requested = OP_TOUCH;
@@ -2793,7 +2796,8 @@ ui_process(void)
   case OP_NONE:
     break;
   }
-  session_poll(requested != OP_NONE);
+  /* Coalesce marker detents and chart taps until input settles. */
+  session_poll(!requested ? 0 : chart_input && ui_mode==UI_NORMAL ? -1 : 1);
   /*
   if (!CTP_INT_IN()) {
       ui_process_touch();

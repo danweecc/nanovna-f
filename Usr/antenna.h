@@ -91,6 +91,7 @@ int antenna_finish_cal(void);
 void antenna_read_sample(int i, float out[2]);
 void antenna_coefficient(int term,int i,float out[2]);
 void session_restore(void);
+/* Negative restarts the idle timer, zero polls, positive saves immediately. */
 void session_poll(int immediate);
 int marker_set_used(int slot);
 void refresh_marker_set_button(int slot);

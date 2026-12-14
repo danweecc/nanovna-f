@@ -195,6 +195,12 @@ static void session_save(int immediate,int force)
 }
 void session_poll(int immediate)
 {
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+  if(immediate<0){
+    last_check=HAL_GetTick();
+    return;
+  }
+#endif
   session_save(immediate,0);
 }
 /* Each stored manual pin has a frequency in Hz. Zero reserves that slot for

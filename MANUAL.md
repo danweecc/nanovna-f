@@ -1,6 +1,6 @@
 # NanoVNA-F operating manual
 
-**Base14.66** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
+**Base14.67** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
 
 The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The [Auto Cal](#auto-cal) examples use base14.66. Earlier illustrations may differ in small details.
 
@@ -46,7 +46,7 @@ If a marker covers an axis shortcut, tap **Hide tags**, then tap the axis. Band 
 - **Up / down** move through menu choices and wrap at the ends. On the chart, they move the selected manual marker one sample at a time.
 - **Middle button** selects the highlighted item. Hold it for about half a second to [save a screenshot](#screenshots) from a normal chart or menu.
 
-**HW3.2 controls (experimental).** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The diagnostic build disables storage writes, so use [USB screen capture](#screenshots) to document a test.
+**HW3.2 controls (experimental).** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The menu direction correction leaves marker movement in its original direction. The diagnostic build disables storage writes, so use [USB screen capture](#screenshots) to document a test.
 
 ### Entering numbers
 
@@ -347,7 +347,7 @@ Set the desired sweep range and sampling on the chart before opening the meter. 
 - See the [Style menu](#style-menu) for theme previews, trace width, smoothing, SWR limits, band highlights and the Smith touch test.
 - From SWR, **System → Config** provides **LCD Brightness**, **Touch Cal** and **Touch Test**. Follow the targets during calibration. Press the physical middle button to leave the touch test. **System → Port Config** selects S11 reflection or S21 through for the trace. For the dedicated analyser screens, use **Mode**.
 - **System → Version** shows the build, target, display, sweep size, acquisition and redraw times, battery, preference status and available program, RAM and file space. Only file space is available for exported traces and PNGs.
-- The regular build automatically saves changed preferences, including mode, range, sampling, style and marker settings. Allow a few seconds before switching off. Analysers restart running. Signal Generator restarts with output off. If you upgrade from a saved Sweep Generator session, Signal Generator opens at the former start frequency with output off. Save reusable calibrations and SWR references explicitly.
+- The regular build automatically saves changed preferences, including mode, range, sampling, style and marker settings. Moving a fixed marker or tapping a chart control restarts a 1.5-second autosave timer. Allow a few seconds after the last adjustment before switching off. Analysers restart running. Signal Generator restarts with output off. If you upgrade from a saved Sweep Generator session, Signal Generator opens at the former start frequency with output off. Save reusable calibrations and SWR references explicitly.
 
 ### Date and time on experimental HW3.2 builds
 

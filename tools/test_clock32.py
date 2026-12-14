@@ -55,13 +55,14 @@ for args in [('20230229','110000'),('20250001','120000'),('21000101','110000'),
     assert clock(*args)=='ERR time',args
 assert clock()=='20250101 000000'
 # Encoder detents in either direction, with contact bounce.
-for phases in ((2,3,2,0,1,3),(1,0,2,3)):
-    for phase in phases:
-        put(IDR,((phase&1)<<7)|((phase&2)<<8))
-        fw.call('HAL_GPIO_EXTI_Callback',128)
-assert get(fw.address('press_write'))==2
-q=fw.address('press_queue')
-assert (get(q)&65535,get(q+8)&65535)==(128,512)  # down then up
+for mode,expected in [(0,(0x10,0x20)), (1,(0x20,0x10))]:
+    fw.set_field('ui_mode',0,'B',mode)
+    for phases in ((2,3,2,0,1,3),(1,0,2,3)):
+        for phase in phases:
+            put(IDR,((phase&1)<<7)|((phase&2)<<8))
+            fw.call('HAL_GPIO_EXTI_Callback',128)
+    assert tuple(fw.call('btn_check') for _ in range(3))==expected+(0,)
+fw.set_field('ui_mode',0,'B',0)
 print('Passed target, unset, leap day, rollover, invalid dates and encoder.')
 if readonly:
     assert clock('20261213','135759')=='ERR time'
