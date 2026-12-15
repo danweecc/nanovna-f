@@ -1,6 +1,6 @@
 # NanoVNA-F operating manual
 
-**Base14.67** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
+**Base14.68** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
 
 The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The [Auto Cal](#auto-cal) examples use base14.66. Earlier illustrations may differ in small details.
 
@@ -46,7 +46,7 @@ If a marker covers an axis shortcut, tap **Hide tags**, then tap the axis. Band 
 - **Up / down** move through menu choices and wrap at the ends. On the chart, they move the selected manual marker one sample at a time.
 - **Middle button** selects the highlighted item. Hold it for about half a second to [save a screenshot](#screenshots) from a normal chart or menu.
 
-**HW3.2 controls (experimental).** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The menu direction correction leaves marker movement in its original direction. The diagnostic build disables storage writes, so use [USB screen capture](#screenshots) to document a test.
+**HW3.2 controls (experimental).** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The menu direction correction leaves marker movement in its original direction.
 
 ### Entering numbers
 
@@ -69,7 +69,7 @@ Tap an empty part of a measurement screen and choose **Style**. The available co
 
 ### Themes
 
-Choose **Style → Theme** and tap a palette. The same sweep is shown below in all four themes. The theme carries over when you switch modes. To change the backlight independently, use **SWR Analyzer → System → Config → LCD Brightness**.
+Choose **Style → Theme** and tap a palette. Dark uses a pure black background from base14.68 onwards. The examples below show the same sweep in all four themes on earlier firmware. The theme carries over when you switch modes. To change the backlight independently, use **SWR Analyzer → System → Config → LCD Brightness**.
 
 | Dark | Light |
 | --- | --- |
@@ -363,7 +363,7 @@ The writable build uses this local clock for new traces and screenshots. Open th
 
 **USB clock check.** Connect in normal serial mode. Send `info` and look for `target=HW3.2 rtc=write` or `target=HW3.2 rtc=read`. Send `time` to read the local date and time. An unconfigured clock returns `UNSET`. On a writable build, `time 20261213 080705` sets the same example as the steps above. Replace both numbers with the current local date and time. Send `time` again to check the result.
 
-The diagnostic build can display the clock but cannot set it. HW3.1 has no clock menu. See [HW3.2 development notes](HW3.2.md) for USB clock commands and test status.
+Older diagnostic firmware can display the clock but cannot set it. HW3.1 has no clock menu. See [HW3.2 development notes](HW3.2.md) for USB clock commands and test status.
 
 ### Mounted drive layout
 
@@ -440,7 +440,7 @@ Use a new destination name. The download tool checks length and checksum. The `s
 3. To copy images, switch off, connect USB and power on while holding the middle button. Open the bootloader drive’s **SCREEN** folder. Copy `SC0001.PNG` and any later numbered PNGs to the computer.
 4. Safely eject and restart normally. No firmware file is needed to retrieve screenshots.
 
-The shortcut works on normal displays and most menus. Numeric editors and menus with their own long-press actions can intercept it. The read-only build supports direct USB capture only.
+The shortcut works on normal displays and most menus. Numeric editors and menus with their own long-press actions can intercept it. Older read-only firmware supports direct USB capture only.
 
 **Capture straight to a computer**
 

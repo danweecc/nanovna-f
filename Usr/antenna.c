@@ -14,7 +14,7 @@
 #define TILE 32
 #define COLS ((PANEL_WIDTH+TILE-1)/TILE)
 #define ROWS ((PANEL_HEIGHT+TILE-1)/TILE)
-#define BACK 0x10c4
+#define BACK THEME_BACKGROUND
 #define STATUS_GREEN 0x67d2
 #define WARNING_RED 0xf986
 #define INK 0xef7d

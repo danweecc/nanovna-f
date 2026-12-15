@@ -1555,28 +1555,28 @@ void
 draw_numeric_input(const char *buf)
 {
   if(ui_mode==UI_KEYPAD){
-    nt35510_fill(EDITOR_LEFT+12,EDITOR_TOP+9,EDITOR_WIDTH-24,50,0x10c4);
+    nt35510_fill(EDITOR_LEFT+12,EDITOR_TOP+9,EDITOR_WIDTH-24,50,THEME_BACKGROUND);
     char marker_title[20];
     if(keypad_mode==KM_ANT_MARKER)snprintf(marker_title,sizeof marker_title,"M%d FREQUENCY",marker_edit_slot+1);
-    nt35510_drawstring(&font_10x20,keypad_mode==KM_ANT_MARKER?marker_title:keypad_mode==KM_ANT_POINTS?"POINTS  (2-501)":keypad_mode_label[keypad_mode],EDITOR_LEFT+14,EDITOR_TOP+10,0xb618,0x10c4);
+    nt35510_drawstring(&font_10x20,keypad_mode==KM_ANT_MARKER?marker_title:keypad_mode==KM_ANT_POINTS?"POINTS  (2-501)":keypad_mode_label[keypad_mode],EDITOR_LEFT+14,EDITOR_TOP+10,0xb618,THEME_BACKGROUND);
     char display[16];
     snprintf(display,sizeof display,"%s",buf);
 #ifdef NANOVNA_HW32
     if(keypad_mode!=KM_DATE && keypad_mode!=KM_TIME)
 #endif
     group_readout(display,sizeof display);
-    nt35510_drawstring(&font_12x24,display,EDITOR_LEFT+14,EDITOR_TOP+32,0xffff,0x10c4);
-    nt35510_fill(EDITOR_LEFT+12,EDITOR_TOP+295,EDITOR_WIDTH-24,20,0x10c4);
+    nt35510_drawstring(&font_12x24,display,EDITOR_LEFT+14,EDITOR_TOP+32,0xffff,THEME_BACKGROUND);
+    nt35510_fill(EDITOR_LEFT+12,EDITOR_TOP+295,EDITOR_WIDTH-24,20,THEME_BACKGROUND);
     if(keypad_mode==KM_ANT_POINTS){
       double value=my_atof(buf);
       int valid=value>=2 && value<=mode_point_limit() && value==(unsigned)value;
       unsigned count=valid?(unsigned)value:draft.points;
       if(count>=2){
-        nt35510_fill(16,232,(EDITOR_LEFT)-16,112,0x10c4);
+        nt35510_fill(16,232,(EDITOR_LEFT)-16,112,THEME_BACKGROUND);
         sampling_rows(count,valid);
       }
     }
-    if(entry_error[0])nt35510_drawstring(&font_08x15,entry_error,EDITOR_LEFT+14,EDITOR_TOP+297,0xfe8a,0x10c4);
+    if(entry_error[0])nt35510_drawstring(&font_08x15,entry_error,EDITOR_LEFT+14,EDITOR_TOP+297,0xfe8a,THEME_BACKGROUND);
     return;
   }
   int i = 0;
@@ -1725,7 +1725,7 @@ static void draw_menu_button(const menuitem_t *menu, int i)
                          (i==3 && lcr_hz==10000000)))fg=0xfe8a;
   if (menu == theme_items && i == config.light_theme) fg = 0xfe8a;
   if(i<MARKER_COUNT && (menu==antenna_manual_items || menu==antenna_remove_items))fg=antenna_marker_colors[i];
-  if(menu_disabled(menu,i)){fg=0x8410;bg=0x10c4;}
+  if(menu_disabled(menu,i)){fg=0x8410;bg=THEME_BACKGROUND;}
   framed_button(left+1,top+1,width-2,row*2-2,bg);
   if(brightness_selected)nt35510_fill(left+8,top+16,4,24,fg);
   const char *caption=menu[i].label;
@@ -2105,8 +2105,8 @@ ui_mode_keypad(int _keypad_mode)
   else snprintf(kp_buf,sizeof kp_buf,"%u",initial);
   kp_index=strlen(kp_buf);replace_entry=1;entry_error[0]=0;
   if(keypad_mode==KM_ANT_POINTS || keypad_mode==KM_ANT_STEP)
-    nt35510_fill(EDITOR_LEFT,0,PANEL_WIDTH-EDITOR_LEFT,PANEL_HEIGHT,0x10c4);
-  framed_button(EDITOR_LEFT,EDITOR_TOP,EDITOR_WIDTH,EDITOR_HEIGHT,0x10c4);
+    nt35510_fill(EDITOR_LEFT,0,PANEL_WIDTH-EDITOR_LEFT,PANEL_HEIGHT,THEME_BACKGROUND);
+  framed_button(EDITOR_LEFT,EDITOR_TOP,EDITOR_WIDTH,EDITOR_HEIGHT,THEME_BACKGROUND);
   draw_keypad();
   draw_numeric_input(kp_buf);
 }

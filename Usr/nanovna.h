@@ -31,9 +31,9 @@ extern int8_t welcom_8bit[];
 #ifdef NANOVNA_DEVELOPMENT_BUILD
 #ifdef NANOVNA_HW32
 #include "clock32.h"
-#define APP_VERSION "0.2.0-base14.67-hw32"
+#define APP_VERSION "0.2.0-base14.68-hw32"
 #else
-#define APP_VERSION  "0.2.0-base14.67"
+#define APP_VERSION  "0.2.0-base14.68"
 #endif
 #else
 #define APP_VERSION  "v0.0.4"
@@ -277,6 +277,8 @@ typedef struct {
   int32_t checksum;  // 校验值
 } config_t;
 
+/* Native RGB565 black. Other themes remap it at LCD transfer. */
+#define THEME_BACKGROUND 0x0000
 enum { THEME_DARK, THEME_LIGHT, THEME_SLATE, THEME_AMBER, THEME_COUNT };
 extern config_t config;
 #define NATIVE_PLOT_MODE 0x4e

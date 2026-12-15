@@ -4,7 +4,7 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** vector netw
 
 **HW3.1 is the primary tested board.** A separate [experimental HW3.2 target](HW3.2.md) is available for development. The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Screenshots](#screenshots) · [New in base14.67](#new-in-base1467) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Screenshots](#screenshots) · [New in base14.68](#new-in-base1468) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ## Screenshots
 
@@ -17,6 +17,12 @@ Select any image to see it at full resolution. The first screen is a USB capture
 | ![Filter response with a marker at the centre of the passband](docs/images/transmission.png) | ![LCR meter showing a 10.0 microhenry inductor](docs/images/lcr.png) |
 | **[Signal Generator](MANUAL.md#signal-generator)** | **[Calibration checks](MANUAL.md#checking-the-standards)** |
 | ![14 MHz signal generator with output off](docs/images/cw.png) | ![Calibration warning for an unusual load reading](docs/images/cal-warning.png) |
+
+## New in base14.68
+
+**Dark** now uses a pure black background for charts and panels. Choose **Style > Theme > Dark**. Light, Slate and Amber keep their existing colours.
+
+The [release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.68) provides one image per board. Choose `update.bin` for HW3.1 or `HW3.2-experimental.bin` for DeepVNA 101 HW3.2. The separate diagnostic download has been retired.
 
 ## New in base14.67
 
@@ -75,7 +81,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 
 ## Compared to 1.0.5
 
-| Feature | Original firmware 1.0.5 | This project · base14.67 |
+| Feature | Original firmware 1.0.5 | This project · base14.68 |
 | --- | --- | --- |
 | Measurement layout | Up to four traces with independent formats, scales and channels | One main measurement at a time, with optional comparison traces |
 | SWR and Smith sampling | 51, 101, 201 or 301 points | **2–501 points** or choose the frequency step |
@@ -104,7 +110,7 @@ The stock column follows the [1.0.5 quick-start menu map](https://www.deepelec.c
 | Hardware | What we know |
 | --- | --- |
 | **HW3.1** | The only revision tested with this project. |
-| **DeepVNA 101 HW3.2** | [Experimental builds and test instructions](HW3.2.md). Hardware validation is incomplete. Start with the diagnostic image after confirming your recovery procedure. |
+| **DeepVNA 101 HW3.2** | [Experimental build and installation instructions](HW3.2.md). The writable build has been reported working on a DeepVNA 101. Confirm your board revision and recovery procedure before installing. |
 | **HW2.3** | The most promising earlier revision. Deepelec supplies the same [stock 1.0.5 application](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/) for HW2.3 and HW3.1. Our build remains untested on HW2.3. |
 | **HW2.2** | Higher risk. The stock package contains a separate image. Although the codec start-up tables match, Deepelec specifies [different gain tables](https://deepelec.com/2020/09/05/nanovna-f-0_2_1/) and [different RF output levels](https://deepelec.com/nanovna-f/). We do not recommend installing this build on HW2.2. |
 | **Other revisions and models** | Compatibility is unknown. Use firmware intended for the exact hardware revision. |
@@ -113,12 +119,11 @@ We have done our best to make this firmware work reliably. **You install and use
 
 ## Installation
 
-**Check the board revision before downloading.** The [base14.67 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.67) includes separate files for the two boards.
+**Check the board revision before downloading.** The [base14.68 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.68) includes separate files for the two boards.
 
 | Hardware | Release file | Purpose |
 | --- | --- | --- |
 | NanoVNA-F HW3.1 | `update.bin` | Standard HW3.1 firmware |
-| DeepVNA 101 HW3.2 | `HW3.2-diagnostic.bin` | First hardware tests with storage and clock writes disabled |
 | DeepVNA 101 HW3.2 | `HW3.2-experimental.bin` | Writable build for testers who have verified the storage layout and recovery path |
 
 **HW3.2 testers** should follow the [HW3.2 test guide](HW3.2.md) before copying any files. The steps below describe HW3.1.
@@ -160,13 +165,12 @@ The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `
 
 **About 2% of program flash remains in either writable build.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
 
-| base14.67 build | Firmware size | Program flash free | RAM unassigned |
+| base14.68 build | Firmware size | Program flash free | RAM unassigned |
 | --- | ---: | ---: | ---: |
-| HW3.1 | 160,384 B | 3,456 B (2.11%) | 5,972 B (9.11%) |
-| HW3.2 experimental | 160,648 B | 3,192 B (1.95%) | 6,088 B (9.29%) |
-| HW3.2 diagnostic | 153,416 B | 10,424 B (6.36%) | 6,168 B (9.41%) |
+| HW3.1 | 160,224 B | 3,616 B (2.21%) | 5,972 B (9.11%) |
+| HW3.2 experimental | 160,504 B | 3,336 B (2.04%) | 6,088 B (9.29%) |
 
-The diagnostic build omits write features. The RAM figures come from the linker after reserving the FreeRTOS heap and main stack. Individual tasks can still exhaust their own stacks.
+The RAM figures come from the linker after reserving the FreeRTOS heap and main stack. Individual tasks can still exhaust their own stacks.
 
 A smaller number formatter and shared display and USB buffers recovered space for the trace viewer. Removing the timed generator and portrait layout recovered 4,940 bytes of program space on HW3.1 and 4,900 bytes on HW3.2 compared with base14.62. Larger features will likely require further code reductions. For example, another 501-point capture buffer would consume 2,016 bytes, about one third of the remaining HW3.1 RAM.
 

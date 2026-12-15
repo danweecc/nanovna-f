@@ -553,7 +553,7 @@ def check(elf, screenshot):
         x,y,_,visible,auto=struct.unpack_from('<hhBBB',flags,m*(len(flags)//8)+4)
         if not visible: continue
         assert auto==fw.call('antenna_marker_is_auto',m)
-        assert chart_pixel(x+1,y+1)==(0x10c4 if auto else colors[m])
+        assert chart_pixel(x+1,y+1)==(0x0000 if auto else colors[m])
         seen.add(auto)
     assert seen=={0,1}
     def header_x(text):
@@ -590,7 +590,7 @@ def check(elf, screenshot):
     saved=fw.read(bank,7*8)
     for m in range(8): fw.cpu.mem_write(bank+7*m,bytes(1))
     render()
-    background=struct.pack('<H',0x10c4)
+    background=struct.pack('<H',0x0000)
     for y in range(455,478):
         for left,right in [(0,450),(612,700)]:
             assert panel[2*(800*y+left):2*(800*y+right)]==background*(right-left)
@@ -642,7 +642,7 @@ def check(elf, screenshot):
     assert not fw.call('antenna_reference', 1, 0)  # No completed sweep of the new grid yet.
     fw.call('toggle_ham',0)
     render()
-    assert chart_pixel(73,125)==0x21c9 and chart_pixel(90,125)==0x10c4
+    assert chart_pixel(73,125)==0x21c9 and chart_pixel(90,125)==0x0000
     for center in (24,73,168,251,363,471,558,659,767):
         assert any(chart_pixel(x,y)==0xef7d for x in range(center-8,center+8) for y in range(55,70)),center
     # A filesystem sector write borrows cached coordinates, never live samples.
@@ -657,7 +657,7 @@ def check(elf, screenshot):
         assert chart_pixel(x,125)==0x21c9,x
     fw.call('toggle_ham',0)
     render()
-    assert chart_pixel(73,125)==0x10c4 and chart_pixel(251,125)==0x10c4
+    assert chart_pixel(73,125)==0x0000 and chart_pixel(251,125)==0x0000
     grid=struct.unpack_from('<51I', fw.read_symbol('current_props'),16)
     assert grid[0]==1_000_000 and grid[-1]==30_000_000
     for name in ('nt35510_drawstring','menu_text','nt35510_fill'):

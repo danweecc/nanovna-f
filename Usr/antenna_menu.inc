@@ -179,7 +179,7 @@ static void find_extremum(int item)
   if (antenna_find_marker(item%2 ? 1 : -1,item<2 ? AUTO_DIPS : AUTO_PEAKS))
     refresh_setting();
   else {
-    nt35510_fill(0,416,PLOT_RIGHT_OPEN,48,0x10c4);
+    nt35510_fill(0,416,PLOT_RIGHT_OPEN,48,THEME_BACKGROUND);
     panel_text(420,item<2 ? "No dip in this direction" : "No peak in this direction",0xb618);
   }
 }
@@ -282,7 +282,7 @@ static const menuitem_t antenna_draft_bands[]={
 static void save_trace_button(int item)
 {
   (void)item;
-  nt35510_fill(0,375,PLOT_RIGHT_OPEN,34,0x10c4);
+  nt35510_fill(0,375,PLOT_RIGHT_OPEN,34,THEME_BACKGROUND);
   panel_text(375,"Saving trace...",0xfe8a);
   snprintf(setup_error,sizeof setup_error,"%s",trace_save());
   draw_menu();
@@ -454,8 +454,8 @@ int antenna_panel_open(void)
 static void panel_text(int y,const char *msg,int color)
 {
   int right=ui_mode==UI_KEYPAD ? EDITOR_LEFT : PLOT_RIGHT_OPEN;
-  if(menu_text_width(msg)<=right-24) menu_text(msg,20,y,color,0x10c4);
-  else nt35510_drawstring(&font_10x20,msg,20,y,color,0x10c4);
+  if(menu_text_width(msg)<=right-24) menu_text(msg,20,y,color,THEME_BACKGROUND);
+  else nt35510_drawstring(&font_10x20,msg,20,y,color,THEME_BACKGROUND);
 }
 static void number_at(int right,int y,const char *value,uint16_t color)
 {
@@ -470,7 +470,7 @@ static void number_at(int right,int y,const char *value,uint16_t color)
   for(;*value;value++){
     if(*value==' '){x+=cell/3;continue;}
     char glyph[]={*value,0};
-    menu_text(glyph,x+(cell-menu_text_width(glyph))/2,y,color,0x10c4);
+    menu_text(glyph,x+(cell-menu_text_width(glyph))/2,y,color,THEME_BACKGROUND);
     x+=cell;
   }
 }
@@ -479,7 +479,7 @@ static void setting_row(int y,const char *label,const char *value,const char *un
   int right=PLOT_RIGHT_OPEN/2+40;
   panel_text(y,label,color);
   number_at(right,y,value,color);
-  menu_text(unit,right+10,y,color,0x10c4);
+  menu_text(unit,right+10,y,color,THEME_BACKGROUND);
 }
 static void uint_row(int y,const char *label,unsigned value,const char *unit,uint16_t color)
 {
@@ -494,7 +494,7 @@ static void reference_detail(int y,const char *label,unsigned value,const char *
   char text[12]="---";
   if(captured)snprintf(text,sizeof text,"%u",value);
   number_at(right,y,text,captured?0x5dff:0xb618);
-  if(captured)menu_text(unit,right+10,y,0xd69a,0x10c4);
+  if(captured)menu_text(unit,right+10,y,0xd69a,THEME_BACKGROUND);
 }
 static void sampling_rows(unsigned count,int valid)
 {
@@ -505,7 +505,7 @@ static void sampling_rows(unsigned count,int valid)
 }
 static void marker_column(const char *text, int center, int y, uint16_t color)
 {
-  menu_text(text,center-menu_text_width(text)/2,y,color,0x10c4);
+  menu_text(text,center-menu_text_width(text)/2,y,color,THEME_BACKGROUND);
 }
 #define MARKER_ID_X (PLOT_RIGHT_OPEN/12)
 #define MARKER_TYPE_X (PLOT_RIGHT_OPEN*3/10)
@@ -539,7 +539,7 @@ static void draw_marker_rows(int force)
     strcpy(last[m].swr,swr);
     int y=60+42*m;
     uint16_t color=antenna_marker_colors[m];
-    nt35510_fill(12,y,PLOT_RIGHT_OPEN-24,32,0x10c4);
+    nt35510_fill(12,y,PLOT_RIGHT_OPEN-24,32,THEME_BACKGROUND);
     if(selected)nt35510_fill(18,y+2,4,20,color);
     char id[]={'M',(char)('1'+m),0}, frequency_text[20];
     marker_column(id,MARKER_ID_X,y,color);
@@ -601,7 +601,7 @@ static void draw_cal_age(void)
   char buf[48];
   if(cal_minutes)snprintf(buf,sizeof buf,"Calibration age: %u min",(unsigned)cal_minutes);
   else strcpy(buf,"Calibration age: under 1 min");
-  nt35510_fill(12,101,PLOT_RIGHT_OPEN-24,36,0x10c4);
+  nt35510_fill(12,101,PLOT_RIGHT_OPEN-24,36,THEME_BACKGROUND);
   panel_text(103,buf,0xb618);
 }
 
@@ -642,7 +642,7 @@ static void draw_cal_guide(void)
 {
   char buf[64];
   const menuitem_t *m=menu_stack[menu_current_level];
-  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,0x10c4);
+  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,THEME_BACKGROUND);
   if(m==guard_items){
     panel_text(24,menu_calop[guard_step].label,0xffff);
     panel_text(100,"Stable but outside expected range.",0xfe8a);
@@ -678,7 +678,7 @@ static void draw_cal_guide(void)
     unsigned captured=cal_captured | ((cal_status & CAL_STANDARD_MASK)>>CAL_STANDARD_SHIFT);
     int measured=captured & (1u<<cal_order[i]);
     menu_text(measured?"Captured":cal_status && !captured?"Unknown":"Pending",
-               205,162+38*i,measured?0x67d2:0xb618,0x10c4);
+               205,162+38*i,measured?0x67d2:0xb618,THEME_BACKGROUND);
   }
   panel_text(400,cal_feedback?cal_feedback:
     m==menu_cal?(cal_auto_interpolate?"Auto Cal on range or point changes.":"Auto Cal off. Load a slot manually."):
@@ -695,8 +695,8 @@ void version_battery(void)
   if(!version_open())return;
   char buf[40]="Unavailable";
   if(vbat)snprintf(buf,sizeof buf,"~%u%%   %d.%02d V",vbat2bati(vbat),vbat/1000,vbat%1000/10);
-  nt35510_fill(190,268,250,32,0x10c4);
-  menu_text_at(buf,190,268,0xfe8a,0x10c4,26);
+  nt35510_fill(190,268,250,32,THEME_BACKGROUND);
+  menu_text_at(buf,190,268,0xfe8a,THEME_BACKGROUND,26);
 }
 static void version_space(const char *title,int y,unsigned free_bytes,unsigned total)
 {
@@ -708,41 +708,41 @@ static void version_space(const char *title,int y,unsigned free_bytes,unsigned t
              free_bytes/unit,total/unit,unit==1?"B":"KiB");
     group_readout(buf,sizeof buf);
   }
-  menu_text_at(title,20,y,0xb618,0x10c4,22);
-  menu_text_at(buf,145,y,0xffff,0x10c4,20);
+  menu_text_at(title,20,y,0xb618,THEME_BACKGROUND,22);
+  menu_text_at(buf,145,y,0xffff,THEME_BACKGROUND,20);
 }
 static void draw_version(void)
 {
   char buf[48];
-  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,0x10c4);
+  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,THEME_BACKGROUND);
   panel_text(16,"NanoVNA-F",0xffff);
   static const char *const keys[]={"Firmware","Build target","Display","Sweep","Acquisition","Chart redraw","Battery","Preferences"};
-  for(unsigned i=0;i<8;i++)menu_text_at(keys[i],20,64+34*i,0xb618,0x10c4,26);
-  menu_text_at(APP_VERSION,190,64,0xffff,0x10c4,26);
+  for(unsigned i=0;i<8;i++)menu_text_at(keys[i],20,64+34*i,0xb618,THEME_BACKGROUND,26);
+  menu_text_at(APP_VERSION,190,64,0xffff,THEME_BACKGROUND,26);
 #ifdef NANOVNA_HW32
-  menu_text_at("HW3.2 experimental",190,98,0xffff,0x10c4,26);
+  menu_text_at("HW3.2 experimental",190,98,0xffff,THEME_BACKGROUND,26);
 #else
-  menu_text_at("HW3.1 / STM32F103VE",190,98,0xffff,0x10c4,26);
+  menu_text_at("HW3.1 / STM32F103VE",190,98,0xffff,THEME_BACKGROUND,26);
 #endif
   snprintf(buf,sizeof buf,"%u x %u",VIEW_WIDTH,VIEW_HEIGHT);
-  menu_text_at(buf,190,132,0xffff,0x10c4,26);
+  menu_text_at(buf,190,132,0xffff,THEME_BACKGROUND,26);
   snprintf(buf,sizeof buf,"%u points",antenna_points());
-  menu_text_at(buf,190,166,0xffff,0x10c4,26);
+  menu_text_at(buf,190,166,0xffff,THEME_BACKGROUND,26);
   snprintf(buf,sizeof buf,"%u ms",antenna_sweep_ms);
-  menu_text_at(buf,190,200,0xffff,0x10c4,26);
+  menu_text_at(buf,190,200,0xffff,THEME_BACKGROUND,26);
   snprintf(buf,sizeof buf,"%u ms (full)",full_redraw_ms);
-  menu_text_at(buf,190,234,0xffff,0x10c4,26);
+  menu_text_at(buf,190,234,0xffff,THEME_BACKGROUND,26);
   version_battery();
 #ifdef NANOVNA_CAL_STORAGE_READONLY
   const char *prefs="Read-only build";
 #else
   const char *prefs=session_io_error?"Save failed":"Automatic";
 #endif
-  menu_text_at(prefs,190,302,0xffff,0x10c4,26);
+  menu_text_at(prefs,190,302,0xffff,THEME_BACKGROUND,26);
   extern char _program_free,_program_size,_ram_free,_ram_size;
   unsigned available=0,total=0;
   trace_space(&available,&total);
-  menu_text_at("Free space",20,340,0xfe8a,0x10c4,22);
+  menu_text_at("Free space",20,340,0xfe8a,THEME_BACKGROUND,22);
   version_space("Program",370,(uintptr_t)&_program_free,(uintptr_t)&_program_size);
   version_space("RAM",404,(uintptr_t)&_ram_free,(uintptr_t)&_ram_size);
   version_space("Files",438,available,total);
@@ -758,7 +758,7 @@ static void draw_antenna_panel(void)
   previous=open;
   if(!open)return;
   char buf[64];
-  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,0x10c4);
+  nt35510_fill(0,0,PLOT_RIGHT_OPEN,PANEL_HEIGHT,THEME_BACKGROUND);
   const menuitem_t *menu=menu_stack[menu_current_level];
 #ifdef NANOVNA_HW32
   if(menu==clock_items){

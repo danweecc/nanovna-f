@@ -130,7 +130,8 @@ def check(elf):
             status_frame(100,running)
             frame={(x,y):c for x,y,c in pixels}
             assert all(frame[p]==edge for p in ((722,18),(795,18),(750,3),(750,32)))
-            assert frame[721,18]!=edge and frame[723,18]!=edge
+            assert frame[721,18]==(0x0000,0xdeda,0x10e5,0x1880)[theme]
+            assert frame[723,18]!=edge
     # The USB callbacks must paint even if no app_loop iteration runs between commands.
     fw.set_field('config',31,'B',0)
     for fn in ('osRecursiveMutexWait','osRecursiveMutexRelease'):

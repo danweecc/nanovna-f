@@ -96,7 +96,7 @@ static const menuitem_t lcr_items[]={
  AC("FREQUENCY",lcr_action),AC("100 kHz",lcr_action),AC("1 MHz",lcr_action),AC("10 MHz",lcr_action),
  AS("FIXTURE CAL",lcr_cal_items),AS("RESONANCE",lcr_scan_items),AC("PAUSE",lcr_action),AB,AE};
 
-#define LCR_BG 0x10c4
+#define LCR_BG THEME_BACKGROUND
 static void meter_text(const char *s,int x,int y,int size,uint16_t color)
 {
   menu_text_at(s,x,y,color,LCR_BG,size);
