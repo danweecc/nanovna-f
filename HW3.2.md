@@ -1,6 +1,6 @@
-# DeepVNA 101 HW3.2 experimental target
+# DeepVNA 101 HW3.2
 
-Base14.68 is a separate build from the HW3.1 source tree. HW3.2 is still experimental. The application origin and 160 KiB slot are based on the HW3.1 build and a comparison of the [two stock 1.0.5 images](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/). Verify the MCU, bootloader limit, recovery path and storage map on a physical board before installing. Do not use an HW3.2 image on HW3.1.
+Base14.69 uses a separate image for HW3.2. Download **HW3.2.bin** and its matching checksum. The application origin and 160 KiB slot are based on the HW3.1 build and a comparison of the [two stock 1.0.5 images](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/). Verify the MCU, bootloader limit, recovery path and storage map on a physical board before installing. Do not use an HW3.2 image on HW3.1.
 
 ## Changes in base14.68
 
@@ -21,7 +21,7 @@ The HW3.2 battery routine follows the stock 1.0.5 code at `0x080188f8`. PA15 sta
 **Use at your own risk.** A wrong image or an incompatible memory layout can prevent startup or destroy calibration and settings. Keep the RF ports disconnected for the initial checks.
 
 1. Verify that the hardware is a DeepVNA 101 HW3.2. Back up files, record your settings and obtain the original **HW3.2** image and a verified procedure to restore it. Stop if you cannot confirm the bootloader and application layout.
-2. In [base14.68 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.68), select **HW3.2-experimental.bin** and its matching SHA-256 file. The plain `update.bin` download is for HW3.1. Verify the checksum before renaming.
+2. In [base14.69 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.69), select **HW3.2.bin** and its matching SHA-256 file. The plain `update.bin` download is for HW3.1. Verify the checksum before renaming.
 3. If your board's bootloader accepts a staged `update.bin`, rename only the verified HW3.2 image to `update.bin`. Follow your board's documented update and eject procedure. Do not copy multiple images.
 4. Check display corners, touch alignment, encoder direction, centre press, brightness and USB. Confirm `info` reports `target=HW3.2 rtc=write`. Check `time` twice to see whether the seconds advance. Do not trust measurements until checked against known standards.
 5. Check the time after a restart, then compare a saved trace and screenshot timestamp with local time.
@@ -40,7 +40,7 @@ python tools/build.py --sdk ../STM32CubeF1 --hw32 --output build/hw32-writable
 | Target | Image bytes | Free flash bytes | Free SRAM bytes |
 | --- | ---: | ---: | ---: |
 | HW3.1 writable | 160,224 | 3,616 | 5,972 |
-| HW3.2 writable | 160,504 | 3,336 | 6,088 |
+| HW3.2 writable | 160,488 | 3,352 | 6,088 |
 
 SRAM is the linker margin after heap and main stack reservations. Runtime stack margins on HW3.2 are unknown.
 
@@ -55,7 +55,7 @@ Send ASCII commands terminated by CR. Strip the command echo and read through th
 | `time` | HW3.2 replies with `YYYYMMDD HHMMSS` or `UNSET` |
 | `time 20261213 080705` | Set local time on a writable HW3.2 build. Returns the readback or `ERR time` |
 
-Require an explicit write capability before synchronizing. Treat older or missing identifiers as unknown. Use local civil time in the range 2000 to 2099. Send all digits including leading zeros. Allow for a sweep and up to two seconds of oscillator startup. Query again to confirm. The front panel uses [the same date and time format](MANUAL.md#date-and-time-on-experimental-hw32-builds).
+Require an explicit write capability before synchronizing. Treat older or missing identifiers as unknown. Use local civil time in the range 2000 to 2099. Send all digits including leading zeros. Allow for a sweep and up to two seconds of oscillator startup. Query again to confirm. The front panel uses [the same date and time format](MANUAL.md#date-and-time-on-hw32).
 
 ## Hardware assumptions to verify
 

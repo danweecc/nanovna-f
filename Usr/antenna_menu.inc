@@ -720,7 +720,7 @@ static void draw_version(void)
   for(unsigned i=0;i<8;i++)menu_text_at(keys[i],20,64+34*i,0xb618,THEME_BACKGROUND,26);
   menu_text_at(APP_VERSION,190,64,0xffff,THEME_BACKGROUND,26);
 #ifdef NANOVNA_HW32
-  menu_text_at("HW3.2 experimental",190,98,0xffff,THEME_BACKGROUND,26);
+  menu_text_at("HW3.2",190,98,0xffff,THEME_BACKGROUND,26);
 #else
   menu_text_at("HW3.1 / STM32F103VE",190,98,0xffff,THEME_BACKGROUND,26);
 #endif

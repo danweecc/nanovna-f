@@ -1,14 +1,14 @@
 # NanoVNA-F operating manual
 
-**Base14.68** · [Installation and recovery for HW3.1](README.md#installation) · [Experimental HW3.2 guide](HW3.2.md)
+**Base14.69** · [Installation and recovery for HW3.1](README.md#installation) · [HW3.2 guide](HW3.2.md)
 
 The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The [Auto Cal](#auto-cal) examples use base14.66. Earlier illustrations may differ in small details.
 
-[User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [LCR](#lcr-meter) · [Saved traces](#save-and-retrieve-trace-data) · [HW3.2 clock](#date-and-time-on-experimental-hw32-builds) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
+[User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [LCR](#lcr-meter) · [Saved traces](#save-and-retrieve-trace-data) · [HW3.2 clock](#date-and-time-on-hw32) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
 
 ## Quick start
 
-1. Check the board revision and open **System > Version** on the SWR screen. The experimental HW3.2 builds have a `-hw32` suffix. The suffix identifies the firmware loaded on the unit. Check the physical board separately.
+1. Check the board revision and open **System > Version** on the SWR screen. The HW3.2 builds have a `-hw32` suffix. The suffix identifies the firmware loaded on the unit. Check the physical board separately.
 2. Tap the title to choose a mode. For an antenna, choose **SWR Analyzer** and use Port 1. For a filter, choose **Transmission** and connect the filter between Port 1 and Port 2 after calibration.
 3. Tap the horizontal axis to set the [range](#sweep-setup). Use **Sweep > Sampling** to choose the number of points. If upgrading from base14.50 or earlier, [recalibrate](#calibration) because the tuning and gain settings have changed.
 4. Wait for a complete sweep. Open **Markers** to find a dip or peak. To keep the result, use **Sweep > Save Trace**. To inspect the file later, open **Sweep > Load Trace**.
@@ -46,7 +46,7 @@ If a marker covers an axis shortcut, tap **Hide tags**, then tap the axis. Band 
 - **Up / down** move through menu choices and wrap at the ends. On the chart, they move the selected manual marker one sample at a time.
 - **Middle button** selects the highlighted item. Hold it for about half a second to [save a screenshot](#screenshots) from a normal chart or menu.
 
-**HW3.2 controls (experimental).** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The menu direction correction leaves marker movement in its original direction.
+**HW3.2 controls.** Turn the rotary encoder to move the selection and press the centre switch to choose an item. The menu direction correction leaves marker movement in its original direction.
 
 ### Entering numbers
 
@@ -349,7 +349,7 @@ Set the desired sweep range and sampling on the chart before opening the meter. 
 - **System → Version** shows the build, target, display, sweep size, acquisition and redraw times, battery, preference status and available program, RAM and file space. Only file space is available for exported traces and PNGs.
 - The regular build automatically saves changed preferences, including mode, range, sampling, style and marker settings. Moving a fixed marker or tapping a chart control restarts a 1.5-second autosave timer. Allow a few seconds after the last adjustment before switching off. Analysers restart running. Signal Generator restarts with output off. If you upgrade from a saved Sweep Generator session, Signal Generator opens at the former start frequency with output off. Save reusable calibrations and SWR references explicitly.
 
-### Date and time on experimental HW3.2 builds
+### Date and time on HW3.2
 
 ![Simulated HW3.2 clock page with Date, Time and Set Clock buttons](docs/images/clock.png)
 

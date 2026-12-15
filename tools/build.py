@@ -19,7 +19,7 @@ def main():
     parser.add_argument("--toolchain", type=Path, help="directory containing arm-none-eabi-gcc")
     parser.add_argument("--output", type=Path, default=ROOT / "build")
     parser.add_argument("--read-only-storage", action="store_true", help="disable configuration/calibration writes for diagnostics")
-    parser.add_argument("--hw32", action="store_true", help="experimental DeepVNA 101 HW3.2 target")
+    parser.add_argument("--hw32", action="store_true", help="DeepVNA 101 HW3.2 target")
     args = parser.parse_args()
     if args.hw32 and args.output == ROOT / "build":
         args.output /= "hw32"

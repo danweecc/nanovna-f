@@ -31,9 +31,9 @@ extern int8_t welcom_8bit[];
 #ifdef NANOVNA_DEVELOPMENT_BUILD
 #ifdef NANOVNA_HW32
 #include "clock32.h"
-#define APP_VERSION "0.2.0-base14.68-hw32"
+#define APP_VERSION "0.2.0-base14.69-hw32"
 #else
-#define APP_VERSION  "0.2.0-base14.68"
+#define APP_VERSION  "0.2.0-base14.69"
 #endif
 #else
 #define APP_VERSION  "v0.0.4"
