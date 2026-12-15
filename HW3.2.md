@@ -21,7 +21,7 @@ The HW3.2 battery routine follows the stock 1.0.5 code at `0x080188f8`. PA15 sta
 **Use at your own risk.** A wrong image or an incompatible memory layout can prevent startup or destroy calibration and settings. Keep the RF ports disconnected for the initial checks.
 
 1. Verify that the hardware is a DeepVNA 101 HW3.2. Back up files, record your settings and obtain the original **HW3.2** image and a verified procedure to restore it. Stop if you cannot confirm the bootloader and application layout.
-2. In [base14.69 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.69), select **HW3.2.bin** and its matching SHA-256 file. The plain `update.bin` download is for HW3.1. Verify the checksum before renaming.
+2. In [base14.69 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.69), select **HW3.2.bin** and its matching SHA-256 file. The `HW3.1.bin` download is for the NanoVNA-F HW3.1 only. Verify the checksum before renaming.
 3. If your board's bootloader accepts a staged `update.bin`, rename only the verified HW3.2 image to `update.bin`. Follow your board's documented update and eject procedure. Do not copy multiple images.
 4. Check display corners, touch alignment, encoder direction, centre press, brightness and USB. Confirm `info` reports `target=HW3.2 rtc=write`. Check `time` twice to see whether the seconds advance. Do not trust measurements until checked against known standards.
 5. Check the time after a restart, then compare a saved trace and screenshot timestamp with local time.

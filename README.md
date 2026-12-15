@@ -4,7 +4,7 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** and **DeepV
 
 **HW3.1 is the primary tested board.** DeepVNA 101 users should follow the [HW3.2 installation guide](HW3.2.md). The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download HW3.1 update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin) · [Download HW3.2.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.2.bin) · [Screenshots](#screenshots) · [New in base14.69](#new-in-base1469) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.1.bin) · [Download HW3.2.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.2.bin) · [Screenshots](#screenshots) · [New in base14.69](#new-in-base1469) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ## Screenshots
 
@@ -20,7 +20,7 @@ Select any image to see it at full resolution. The first screen is a USB capture
 
 ## New in base14.69
 
-The DeepVNA 101 download is now **HW3.2.bin**. **System > Version** shows **HW3.2** and the USB version retains its `-hw32` suffix. The HW3.1 download remains **update.bin**. Measurement and storage behaviour are unchanged.
+The DeepVNA 101 download is now **HW3.2.bin**. **System > Version** shows **HW3.2** and the USB version retains its `-hw32` suffix. The NanoVNA-F download is **HW3.1.bin**. For either board, rename the matching image to `update.bin` before installation. Measurement and storage behaviour are unchanged.
 
 ## New in base14.68
 
@@ -123,22 +123,24 @@ We have done our best to make this firmware work reliably. **You install and use
 
 **Check the board revision before downloading.** The [base14.69 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.69) includes separate files for the two boards.
 
-| Hardware | Release file | Purpose |
+| Hardware | Firmware | SHA-256 checksum |
 | --- | --- | --- |
-| NanoVNA-F HW3.1 | `update.bin` | Standard HW3.1 firmware |
-| DeepVNA 101 HW3.2 | `HW3.2.bin` | Verify the checksum, then rename to `update.bin` for installation |
+| NanoVNA-F HW3.1 | [HW3.1.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.1.bin) | [HW3.1.bin.sha256](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.1.bin.sha256) |
+| DeepVNA 101 HW3.2 | [HW3.2.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.2.bin) | [HW3.2.bin.sha256](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.2.bin.sha256) |
+
+**Both bootloaders expect `update.bin`.** Keep the original download under its board-specific name. Verify its checksum, then rename a copy to `update.bin` for installation.
 
 **HW3.2 users** should follow the [HW3.2 test guide](HW3.2.md) before copying any files. The steps below describe HW3.1.
 
-**[Download the latest update.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/update.bin)** for the NanoVNA-F HW3.1. No compiler or build tools are needed. The same file works for a first installation or an upgrade from an earlier build of this project.
+**[Download HW3.1.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.1.bin)** for the NanoVNA-F HW3.1. No compiler or build tools are needed. The same file works for a first installation or an upgrade from an earlier build of this project.
 
 These steps use the **existing USB bootloader** on the NanoVNA-F HW3.1. The normal USB serial connection and the bootloader drive are different operating modes.
 
-1. **Download the firmware.** Use the direct link above or open the [latest release](https://github.com/danweecc/nanovna-f/releases/latest) and select **Assets → update.bin**. The source archives are for developers. The optional `update.bin.sha256` file lets you verify the download. Keep a compatible original HW3.1 firmware image in a separate folder for recovery.
+1. **Download the firmware.** Use the direct link above or open the [latest release](https://github.com/danweecc/nanovna-f/releases/latest) and select **Assets → HW3.1.bin**. The source archives are for developers. The optional `HW3.1.bin.sha256` file lets you verify the download. Keep a compatible original HW3.1 firmware image in a separate folder for recovery.
 2. **Prepare the instrument.** Charge the battery, disconnect anything attached to the RF ports, close any desktop software using the analyser and switch the unit off. Connect it to a computer with a USB data cable.
 3. **Enter bootloader mode.** Hold down the **middle physical button** while switching the unit on. Release it when the bootloader screen appears. Wait for the computer to mount a removable drive.
 4. **Check the drive.** Confirm it belongs to the NanoVNA-F. Back up any files you want to keep, including `FILE` and `SCREEN` if present. These files are not a complete backup of internal calibration or settings. Do not format the drive or remove bootloader files.
-5. **Stage the update.** Copy just one firmware image to the **root of the drive**, named exactly `update.bin`. For example, if Windows assigned `F:`, the result should be `F:\update.bin`. Do not put it inside `FILE` or `SCREEN`. Check for a hidden second `.bin` extension. If an update is already present, identify it before replacing it.
+5. **Stage the update.** Rename a copy of `HW3.1.bin` to `update.bin` and copy it to the **root of the drive**. For example, if Windows assigned `F:`, the result should be `F:\update.bin`. Do not put it inside `FILE` or `SCREEN`. Check for a hidden second `.bin` extension. If an update is already present, identify it before replacing it.
 6. **Install.** Wait for copying to finish, safely eject the drive and follow any instructions on the instrument. Switch off, then on again **without holding a button**. Allow the bootloader to finish installing. Do not interrupt power during programming. If the bootloader displays a completion message, power-cycle once more for normal operation.
 7. **Verify.** In **SWR Analyzer → System → Version**, check the firmware version. Confirm touch operation, set the sweep range and [calibrate](MANUAL.md#calibration) before relying on measurements.
 
@@ -146,7 +148,7 @@ If no drive appears, try a known USB data cable, a direct USB port and the middl
 
 ### Verify the download (optional)
 
-Compare the SHA-256 value of your downloaded file with the value in `update.bin.sha256` from the same release. In the download folder, run `Get-FileHash .\update.bin -Algorithm SHA256` in Windows PowerShell, `shasum -a 256 update.bin` on macOS or `sha256sum -c update.bin.sha256` on Linux. If the values differ, download the image again. Only `update.bin` goes on the instrument.
+Before renaming, compare the SHA-256 value of `HW3.1.bin` with the value in `HW3.1.bin.sha256` from the same release. In the download folder, run `Get-FileHash .\HW3.1.bin -Algorithm SHA256` in Windows PowerShell, `shasum -a 256 HW3.1.bin` on macOS or `sha256sum -c HW3.1.bin.sha256` on Linux. For HW3.2, substitute `HW3.2.bin` and `HW3.2.bin.sha256` throughout. If the values differ, download the image again. Only `update.bin` goes on the instrument.
 
 ## Restore the original firmware
 
