@@ -105,5 +105,7 @@ void cal_grid_changed(void)
   cal_status=0;
   cal_source=0;
   cal_forget_age();
-  if(cal_auto_interpolate)cal_select(-1);
+  if(cal_auto_interpolate==AUTO_CAL_MASTER && instrument_mode<=MODE_SMITH)
+    master_load();
+  else if(cal_auto_interpolate)cal_select(-1);
 }

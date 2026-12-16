@@ -31,9 +31,9 @@ extern int8_t welcom_8bit[];
 #ifdef NANOVNA_DEVELOPMENT_BUILD
 #ifdef NANOVNA_HW32
 #include "clock32.h"
-#define APP_VERSION "0.2.0-base14.69-hw32"
+#define APP_VERSION "0.2.0-base14.73-hw32"
 #else
-#define APP_VERSION  "0.2.0-base14.69"
+#define APP_VERSION  "0.2.0-base14.73"
 #endif
 #else
 #define APP_VERSION  "v0.0.4"
@@ -446,8 +446,11 @@ int caldata_save(int id);
 int caldata_recall(int id);
 const properties_t *caldata_ref(int id);
 const void *cal_slot_address(int id);
+enum { AUTO_CAL_OFF, AUTO_CAL_SLOTS, AUTO_CAL_MASTER };
+#define CAL_SOURCE_MASTER (SAVEAREA_MAX+1)
+int master_load(void);
 extern int8_t cal_auto_interpolate;
-extern uint8_t cal_source; /* saved slot + 1, zero for local or unknown */
+extern uint8_t cal_source; /* slot + 1, CAL_SOURCE_MASTER, or zero for local */
 int cal_select(int requested);
 void cal_grid_changed(void);
 

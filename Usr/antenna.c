@@ -753,8 +753,16 @@ void delay_rotation(uint32_t hz,float ps,float *cosine,float *sine)
    * terms are below 4e-13, well below binary32 measurement precision. */
   int q=(int)(quarters+0.5);
   double x=(quarters-q)*(M_PI/2), z=x*x;
-  float c=1+z*(-1./2+z*(1./24+z*(-1./720+z*(1./40320+z*(-1./3628800+z/479001600)))));
-  float s=x*(1+z*(-1./6+z*(1./120+z*(-1./5040+z*(1./362880+z*(-1./39916800+z/6227020800.))))));
+  static const double series[][2]={
+    {1,1},{-1./2,-1./6},{1./24,1./120},{-1./720,-1./5040},
+    {1./40320,1./362880},{-1./3628800,-1./39916800},{1./479001600,1./6227020800.}
+  };
+  double even=0,odd=0;
+  for(int i=6;i>=0;i--){
+    even=series[i][0]+z*even;
+    odd=series[i][1]+z*odd;
+  }
+  float c=even,s=x*odd;
   if(q&1){float tmp=c;c=-s;s=tmp;}
   if(q&2){c=-c;s=-s;}
   *cosine=c;
@@ -803,6 +811,39 @@ static void solve_osl(complex_pair t[3],float z)
   num.re+=s.re;num.im+=s.im;
   t[1]=divide(num,(complex_pair){o.re-s.re,o.im-s.im});
   t[2]=multiply(s,(complex_pair){-1-t[1].re,-t[1].im});
+}
+
+/* Slot calibration also supports partial kits and two-port terms. */
+void cal_done(void)
+{
+  cal_forget_age();
+  if(antenna_dense_count){antenna_finish_cal();return;}
+  ensure_edit_config();
+  unsigned flags=cal_status,os=flags&(CALSTAT_OPEN|CALSTAT_SHORT);
+  const complex_pair one={1,0},zero={0,0};
+  for(int i=0;i<sweep_points;i++){
+    complex_pair t[5];
+    for(int k=0;k<5;k++)memcpy(&t[k],cal_data[k][i],sizeof *t);
+    if(!(flags&CALSTAT_LOAD))t[0]=zero;
+    if(os==(CALSTAT_OPEN|CALSTAT_SHORT))
+      solve_osl(t,6.2832f*frequencies[i]*50e-15f*50);
+    else{
+      if(os==CALSTAT_OPEN)t[2]=(complex_pair){t[1].re-t[0].re,t[1].im-t[0].im};
+      else if(os)t[2]=(complex_pair){t[0].re-t[2].re,t[0].im-t[2].im};
+      else t[2]=one;
+      t[1]=zero;
+    }
+    if(!(flags&CALSTAT_ISOLN))t[4]=zero;
+    if(flags&CALSTAT_THRU){
+      complex_pair thru={t[3].re-t[4].re,t[3].im-t[4].im};
+      t[3]=divide(one,multiply((complex_pair){1-t[1].re,-t[1].im},thru));
+    }else t[3]=one;
+    for(int k=0;k<5;k++)memcpy(cal_data[k][i],&t[k],sizeof *t);
+  }
+  if(os==(CALSTAT_OPEN|CALSTAT_SHORT))flags=(flags&~CALSTAT_OPEN)|CALSTAT_ES;
+  if(os)flags=(flags&~CALSTAT_SHORT)|CALSTAT_ER;
+  if(flags&CALSTAT_THRU)flags=(flags&~CALSTAT_THRU)|CALSTAT_ET;
+  cal_status=flags|CALSTAT_APPLY;
 }
 
 static complex_pair correct_s11(complex_pair v,const complex_pair t[3])
@@ -872,22 +913,33 @@ int antenna_collect(int standard)
   cal_status|=1u<<standard;
   return 1;
 }
+typedef __fp16 master_terms_t[3][2];
+static int valid_terms(const master_terms_t v)
+{
+  for(int k=0;k<3;k++)for(int p=0;p<2;p++)
+    if(!isfinite((float)v[k][p]))return 0;
+  return v[2][0] || v[2][1];
+}
+
+static int solve_half(master_terms_t v,unsigned hz)
+{
+  complex_pair t[3];
+  for(int k=0;k<3;k++)t[k]=(complex_pair){v[k][0],v[k][1]};
+  solve_osl(t,6.2832f*hz*50e-15f*50);
+  for(int k=1;k<3;k++){v[k][0]=t[k].re;v[k][1]=t[k].im;}
+  return valid_terms(v);
+}
+
 int antenna_finish_cal(void)
 {
   const int standards=CALSTAT_LOAD|CALSTAT_OPEN|CALSTAT_SHORT;
   if((cal_status&standards)!=standards)return 0;
   /* Validate the whole grid before replacing captured standards in place. */
   for(int pass=0;pass<2;pass++)for(unsigned i=0;i<antenna_dense_count;i++){
-    complex_pair terms[3]={term_value(0,i),term_value(1,i),term_value(2,i)};
-    solve_osl(terms,6.2832f*antenna_frequency(i)*50e-15f*50);
-    complex_pair es=terms[1],er=terms[2];
-    if(!isfinite(es.re)||!isfinite(es.im)||!isfinite(er.re)||!isfinite(er.im) ||
-       fabsf(es.re)>65504 || fabsf(es.im)>65504 || fabsf(er.re)>65504 || fabsf(er.im)>65504 ||
-       ((float)(__fp16)er.re==0 && (float)(__fp16)er.im==0))return 0;
-    if(pass){
-      __fp16 *e=term_at(1,i),*r=term_at(2,i);
-      e[0]=es.re;e[1]=es.im;r[0]=er.re;r[1]=er.im;
-    }
+    master_terms_t v;
+    for(int k=0;k<3;k++)memcpy(v[k],term_at(k,i),sizeof v[k]);
+    if(!solve_half(v,antenna_frequency(i)))return 0;
+    if(pass)for(int k=1;k<3;k++)memcpy(term_at(k,i),v[k],sizeof v[k]);
   }
   cal_status=CALSTAT_ED|CALSTAT_ES|CALSTAT_ER|CALSTAT_APPLY;
   return 1;
@@ -905,6 +957,7 @@ typedef struct {
 } antenna_slot_t;
 _Static_assert(sizeof(antenna_slot_t)==6144,"antenna slot size");
 
+#include "master_cal.inc"
 #include "auto_cal.inc"
 
 unsigned antenna_encode_slot(void *buffer)
@@ -1198,8 +1251,9 @@ static void prepare_labels(int hide_paused)
   }
   if(instrument_mode==MODE_CW)goto finish_labels;
   int corrected=cal_status&CALSTAT_APPLY, interpolated=cal_status&CALSTAT_INTERPOLATED;
-  if(cal_source)snprintf(buf,sizeof buf,"CAL %d%s",cal_source-1,interpolated?" INT":"");
-  label(456,11,!corrected?WARNING_RED:interpolated?GOLD:STATUS_GREEN,0,
+  if(cal_source==CAL_SOURCE_MASTER)strcpy(buf,"CAL MASTER");
+  else if(cal_source)snprintf(buf,sizeof buf,"CAL %d%s",cal_source-1,interpolated?" INT":"");
+  label(cal_source==CAL_SOURCE_MASTER?451:456,11,!corrected?WARNING_RED:interpolated?GOLD:STATUS_GREEN,0,
         !corrected?"UNCAL":cal_source?buf:interpolated?"CAL INT":"CAL");
 
   if(instrument_mode==MODE_SMITH){

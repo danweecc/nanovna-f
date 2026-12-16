@@ -1,6 +1,10 @@
 # DeepVNA 101 HW3.2
 
-Base14.69 uses a separate image for HW3.2. Download **HW3.2.bin** and its matching checksum. The application origin and 160 KiB slot are based on the HW3.1 build and a comparison of the [two stock 1.0.5 images](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/). Verify the MCU, bootloader limit, recovery path and storage map on a physical board before installing. Do not use an HW3.2 image on HW3.1.
+Base14.73 uses a separate image for HW3.2. Download **HW3.2.bin** and its matching checksum. The application origin and 160 KiB slot are based on the HW3.1 build and a comparison of the [two stock 1.0.5 images](https://www.deepelec.com/en/2022/10/31/deepvna_101_nanovna-f-1_0_5/). Verify the MCU, bootloader limit, recovery path and storage map on a physical board before installing. Do not use an HW3.2 image on HW3.1.
+
+## Changes in base14.73
+
+The [master calibration guide](MANUAL.md#create-and-install-a-master-calibration) applies to both boards. This release was tested on physical HW3.1 hardware and in ARM emulation for HW3.2. Create the master on your own instrument with the cables you intend to use.
 
 ## Changes in base14.68
 
@@ -21,7 +25,7 @@ The HW3.2 battery routine follows the stock 1.0.5 code at `0x080188f8`. PA15 sta
 **Use at your own risk.** A wrong image or an incompatible memory layout can prevent startup or destroy calibration and settings. Keep the RF ports disconnected for the initial checks.
 
 1. Verify that the hardware is a DeepVNA 101 HW3.2. Back up files, record your settings and obtain the original **HW3.2** image and a verified procedure to restore it. Stop if you cannot confirm the bootloader and application layout.
-2. In [base14.69 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.69), select **HW3.2.bin** and its matching SHA-256 file. The `HW3.1.bin` download is for the NanoVNA-F HW3.1 only. Verify the checksum before renaming.
+2. In [base14.73 release assets](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.73), select **HW3.2.bin** and its matching SHA-256 file. The `HW3.1.bin` download is for the NanoVNA-F HW3.1 only. Verify the checksum before renaming.
 3. If your board's bootloader accepts a staged `update.bin`, rename only the verified HW3.2 image to `update.bin`. Follow your board's documented update and eject procedure. Do not copy multiple images.
 4. Check display corners, touch alignment, encoder direction, centre press, brightness and USB. Confirm `info` reports `target=HW3.2 rtc=write`. Check `time` twice to see whether the seconds advance. Do not trust measurements until checked against known standards.
 5. Check the time after a restart, then compare a saved trace and screenshot timestamp with local time.
@@ -39,8 +43,8 @@ python tools/build.py --sdk ../STM32CubeF1 --hw32 --output build/hw32-writable
 
 | Target | Image bytes | Free flash bytes | Free SRAM bytes |
 | --- | ---: | ---: | ---: |
-| HW3.1 writable | 160,224 | 3,616 | 5,972 |
-| HW3.2 writable | 160,488 | 3,352 | 6,088 |
+| HW3.1 writable | 162,748 | 1,092 | 5,960 |
+| HW3.2 writable | 162,996 | 844 | 6,072 |
 
 SRAM is the linker margin after heap and main stack reservations. Runtime stack margins on HW3.2 are unknown.
 

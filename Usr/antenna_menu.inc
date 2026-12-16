@@ -565,6 +565,8 @@ static int menu_disabled(const menuitem_t *menu,int row)
   if(menu==marker_sets_items && row>=0 && row<3)return !marker_set_used(row);
   if(menu==baseline_items && row==0)return !antenna_ref_action_ready(0,REF_CAPTURE);
   if(menu==baseline_items && row==1)return !mode_ref_matches();
+  if(menu==cal_sources && row==AUTO_CAL_MASTER && instrument_mode==MODE_VNA)return 1;
+  if(menu==menu_cal && row==6 && menu[row].type==MT_CALLBACK && instrument_mode>MODE_SMITH)return 1;
   if(menu==menu_cal && row==2 && cal_captured && !cal_age_known)return 1;
   if(menu==menu_calop && row>=3 && row<5)return instrument_mode!=MODE_VNA;
   if(menu==antenna_kind_items && row==3)return active_marker<0;
@@ -586,7 +588,7 @@ int cal_guide_open(void)
 {
   if(ui_mode!=UI_MENU)return 0;
   const menuitem_t *m=menu_stack[menu_current_level];
-  return m==guard_items || m==menu_cal || m==menu_calop || m==menu_cal_step;
+  return m==guard_items || m==cal_sources || m==menu_cal || m==menu_calop || m==menu_cal_step;
 }
 
 static void port_arrow(int y,int port)
@@ -657,10 +659,14 @@ static void draw_cal_guide(void)
       "Fit a 50 " S_OHM " LOAD to each port.",
       "Connect PORT 1 directly to PORT 2."
     };
-    snprintf(buf,sizeof buf,"Calibrate   %s",menu_calop[cal_step].label);
+    snprintf(buf,sizeof buf,creating_master?"Master   %s":"Calibrate   %s",menu_calop[cal_step].label);
     panel_text(18,buf,0xffff);
     port_arrow(106,1);
     if(cal_step>=3)port_arrow(353,2);
+    if(creating_master){
+      panel_text(380,"10 kHz - 2.7 GHz    2 204 points",0xb618);
+      panel_text(421,cal_feedback?"Center button stops capture":"Replaces master after LOAD",0xb618);
+    }
     panel_text(201,instructions[cal_step],0xffff);
     panel_text(247,cal_feedback?cal_feedback:"Press CAL when ready.",0xfe8a);
     return;
@@ -668,7 +674,8 @@ static void draw_cal_guide(void)
   panel_text(16,"Calibration",0xffff);
   panel_text(64,cal_correction_label(),0xb618);
   if(cal_source && (cal_status&CALSTAT_APPLY)){
-    snprintf(buf,sizeof buf,"Slot %d%s",cal_source-1,cal_status&CALSTAT_INTERPOLATED?" INT":"");
+    if(cal_source==CAL_SOURCE_MASTER)strcpy(buf,"Master calibration");
+    else snprintf(buf,sizeof buf,"Slot %d%s",cal_source-1,cal_status&CALSTAT_INTERPOLATED?" INT":"");
     panel_text(360,buf,0x67d2);
   }
   if(cal_age_known)draw_cal_age();
@@ -681,6 +688,9 @@ static void draw_cal_guide(void)
                205,162+38*i,measured?0x67d2:0xb618,THEME_BACKGROUND);
   }
   panel_text(400,cal_feedback?cal_feedback:
+    m==cal_sources?(instrument_mode==MODE_VNA?"Transmission uses slots.":"Master uses FILE/MASTER.CAL"):
+    m==menu_cal && cal_auto_interpolate==AUTO_CAL_MASTER && instrument_mode<=MODE_SMITH?
+      (cal_status?"Master on range or point changes.":"Check FILE/MASTER.CAL"):
     m==menu_cal?(cal_auto_interpolate?"Auto Cal on range or point changes.":"Auto Cal off. Load a slot manually."):
     cal_age_known?"Calibration complete.":
     "Correction starts after all listed steps.",0xfe8a);

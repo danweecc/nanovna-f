@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "build")
     parser.add_argument("--read-only-storage", action="store_true", help="disable configuration/calibration writes for diagnostics")
     parser.add_argument("--hw32", action="store_true", help="DeepVNA 101 HW3.2 target")
+    parser.add_argument("--test-hooks", action="store_true", help="retain ARM emulator entry points for dense sweep and workspace tests")
     args = parser.parse_args()
     if args.hw32 and args.output == ROOT / "build":
         args.output /= "hw32"
@@ -91,6 +92,7 @@ def main():
                    source.name not in ("stm32f1xx_hal_gpio.c", "stm32f1xx_hal_i2s.c", "stm32f1xx_hal_tim.c"))
         glue |= source.name in ("stm32f1xx_ll_usb.c", "main.c", "stm32f1xx_it.c",
                                "plot.c", "nt35510.c", "board.c", "dsp.c", "ui.c", "antenna.c", "appvna.c")
+        glue |= source.name in ("flash.c", "touch_rtp.c", "spi_flash.c", "FreeRTOS_CLI.c")
         vendor_flags = ["-flto"] if middleware or glue or drivers else []
         run([gcc, *flags, *language, *vendor_flags, "-Oz", "-ffunction-sections", "-fdata-sections",
              "-c", str(source), "-o", str(obj)])
@@ -101,10 +103,17 @@ def main():
     image.unlink(missing_ok=True)
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         objects = list(pool.map(compile_source, enumerate(sources)))
+    hooks = []
+    if args.test_hooks:
+        for name in ("cal_capture_guided", "sweep", "antenna_store_sample", "antenna_leave_dense",
+                     "plot_into_index", "cal_collect", "antenna_collect", "antenna_reference",
+                     "antenna_ref_visible", "antenna_restore_refs", "caldata_recall", "antenna_read_sample"):
+            hooks.extend(["-u", name])
     run([gcc, *cpu, "--specs=nano.specs", "--specs=nosys.specs",
          f"-T{ROOT / 'tools/nanovna-f.ld'}", "-Wl,--gc-sections",
-         # Preserve the plot test entry points and their public calling conventions.
-         f"-Wl,-Map={out / 'nanovna-f.map'}", *objects, "-u", "draw_cell", "-u", "trace_value",
+         # Keep the SPI flash and plot entry points available to the ARM tests.
+         "-u", "W25QXX_Read", "-u", "W25QXX_Erase_Sector", "-u", "W25QXX_Write_NoCheck",
+         f"-Wl,-Map={out / 'nanovna-f.map'}", *objects, *hooks, "-u", "draw_cell", "-u", "trace_value",
          "-Wl,--wrap=_dtoa_r", "-u", "_printf_float", "-lm", "-o", str(elf)])
     # Fail closed if a toolchain change drops an interrupt override.
     symbols = {line.split()[-1] for line in run([tool("nm"), "--defined-only", str(elf)]).splitlines()

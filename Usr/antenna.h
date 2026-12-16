@@ -55,6 +55,7 @@ int lcr_open(void);
 extern int lcr_running;
 void lcr_set_run(int run);
 void lcr_poll(void);
+void master_sample(uint32_t hz,float z[2]);
 void lcr_sample(uint32_t hz,float z[2]);
 int lcr_standard(int type,uint32_t hz,float z[2]);
 void sweep_correct_s11(int i,float z[2]);

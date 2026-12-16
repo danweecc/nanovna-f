@@ -785,7 +785,7 @@ uint8_t rf_skip_redundant = 1, rf_pll_wait_ms = 40, rf_gain_wait_ms = 40;
 /* The bench command and the live sweep exercise exactly the same RF path. */
 typedef struct { uint32_t tune_ms, mux_ms, dsp_ms; } acquisition_time_t;
 __attribute__((noinline)) static void acquire_point(uint32_t hz, int reflect_blocks, int through_blocks,
-                          float reflect[2], float through[2], acquisition_time_t *timing)
+                          float reflect[2], float through[2], acquisition_time_t *timing, int master)
 {
   uint32_t start = timing ? HAL_GetTick() : 0, t;
   set_frequency(hz);
@@ -794,6 +794,21 @@ __attribute__((noinline)) static void acquire_point(uint32_t hz, int reflect_blo
   if (timing) { t=HAL_GetTick(); timing->mux_ms+=t-start; start=t; }
   wait_dsp(reflect_blocks);
   calculate_gamma(reflect);
+  /* Keep the initial settling wait, then average fresh complex samples
+   * without retuning. Only the on-device master uses the longer averages. */
+  if(!through && hz>1400000000u){
+    unsigned n=hz>1960000000u?4:2;
+    if(master && hz>1960000000u)n=hz>2520000000u?16:8;
+    for(unsigned k=1;k<n;k++){
+      float more[2];
+      wait_dsp(1);
+      calculate_gamma(more);
+      reflect[0]+=more[0];
+      reflect[1]+=more[1];
+    }
+    reflect[0]/=n;
+    reflect[1]/=n;
+  }
   if (timing) { t=HAL_GetTick(); timing->dsp_ms+=t-start; start=t; }
   if(!through)return; /* One-port sweeps do not switch or wait for S21. */
   tlv320aic3204_select_in1();
@@ -935,7 +950,7 @@ static void usb_acquire(BaseSequentialStream *chp, int argc, char *argv[], int s
     float samples[4];
     uint32_t bits[4];
     acquire_point(hz, REFLECTION_BLOCKS, s11 ? 0 : TRANSMISSION_BLOCKS,
-                  samples, s11 ? NULL : samples+2, NULL);
+                  samples, s11 ? NULL : samples+2, NULL,0);
     if (s11) {
       memcpy(bits, samples, 2*sizeof *bits);
       chprintf(chp, "%u %08x %08x\r\n", hz, (unsigned)bits[0], (unsigned)bits[1]);
@@ -1001,7 +1016,7 @@ static void cmd_settletest(BaseSequentialStream *chp, int argc, char *argv[])
   for (int i=0;i<count;i++) {
     if(operation_requested)goto finished;
     float refl[2], thru[2]={0};
-    acquire_point(antenna_frequency(i),r,t,refl,t?thru:NULL,&timing);
+    acquire_point(antenna_frequency(i),r,t,refl,t?thru:NULL,&timing,0);
     if(!t)memcpy(samples[i],refl,sizeof refl);
     else if (j<keep && i==j*(count-1)/(keep-1)) {
       rows[j].hz=antenna_frequency(i);
@@ -1057,11 +1072,11 @@ rewind: ;
       osDelay(10);
     }else if(antenna_dense_count){
       float reflection[2];
-      acquire_point(antenna_frequency(i),REFLECTION_BLOCKS,0,reflection,NULL,NULL);
+      acquire_point(antenna_frequency(i),REFLECTION_BLOCKS,0,reflection,NULL,NULL,0);
       antenna_store_sample(i,reflection);
     }else{
       acquire_point(frequencies[i],REFLECTION_BLOCKS,s11_only ? 0 : TRANSMISSION_BLOCKS,
-                    measured[0][i],s11_only ? NULL : measured[1][i],NULL);
+                    measured[0][i],s11_only ? NULL : measured[1][i],NULL,0);
       if(cal_status&CALSTAT_APPLY)apply_error_term_at(i,!s11_only);
       if(electrical_delay!=0)apply_edelay_at(i,!s11_only);
     }
@@ -1492,169 +1507,6 @@ static void cmd_task(BaseSequentialStream *chp, int argc, char *argv[])
 static const CLI_Command_Definition_t x_cmd_task = {
 "task", "task\r\n", (shellcmd_t)cmd_task, -1};
 
-static void eterm_set(int term, float re, float im)
-{
-  int i;
-  for (i = 0; i < sweep_points; i++) {
-    cal_data[term][i][0] = re;
-    cal_data[term][i][1] = im;
-  }
-}
-
-static void eterm_copy(int dst, int src)
-{
-  memcpy(cal_data[dst], cal_data[src], sizeof cal_data[dst]);
-}
-
-
-const struct open_model {
-  float c0;
-  float c1;
-  float c2;
-  float c3;
-} open_model = { 50, 0, -300, 27 };
-
-#if 0
-static void adjust_ed(void)
-{
-  int i;
-  for (i = 0; i < sweep_points; i++) {
-    // z=1/(jwc*z0) = 1/(2*pi*f*c*z0)  Note: normalized with Z0
-    // s11ao = (z-1)/(z+1) = (1-1/z)/(1+1/z) = (1-jwcz0)/(1+jwcz0)
-    // prepare 1/s11ao to avoid dividing complex
-    float c = 1000e-15;
-    float z0 = 50;
-    //float z = 6.2832 * frequencies[i] * c * z0;
-    float z = 0.02;
-    cal_data[ETERM_ED][i][0] += z;
-  }
-}
-#endif
-
-// S'11mo = S11mo-Ed =  Er/(1-Es) = a; Es = 1-Er/a
-// S'11ms = S11ms-Ed = -Er/(1+Es) = b; Es = -Er/b-1
-// Es = (a+b)/(a-b)
-// Er = 2ab/(b-a)
-static void eterm_calc_es(void)
-{
-  int i;
-  for (i = 0; i < sweep_points; i++) {
-    // z=1/(jwc*z0) = 1/(2*pi*f*c*z0)  Note: normalized with Z0 normalized:归一化
-    // s11ao = (z-1)/(z+1) = (1-1/z)/(1+1/z) = (1-jwcz0)/(1+jwcz0)
-    // prepare 1/s11ao for effeiciency
-    float c = 50e-15;
-    //float c = 1.707e-12;
-    float z0 = 50;
-    float z = 6.2832 * frequencies[i] * c * z0;
-    float sq = 1 + z*z;
-    float s11aor = (1 - z*z) / sq;
-    float s11aoi = 2*z / sq;
-
-    // S11mo’= S11mo - Ed
-    // S11ms’= S11ms - Ed
-    float s11or = cal_data[CAL_OPEN][i][0] - cal_data[ETERM_ED][i][0];
-    float s11oi = cal_data[CAL_OPEN][i][1] - cal_data[ETERM_ED][i][1];
-    float s11sr = cal_data[CAL_SHORT][i][0] - cal_data[ETERM_ED][i][0];
-    float s11si = cal_data[CAL_SHORT][i][1] - cal_data[ETERM_ED][i][1];
-    // Es = (S11mo'/s11ao + S11ms’)/(S11mo' - S11ms’)
-    float numr = s11sr + s11or * s11aor - s11oi * s11aoi;
-    float numi = s11si + s11oi * s11aor + s11or * s11aoi;
-    float denomr = s11or - s11sr;
-    float denomi = s11oi - s11si;
-    sq = denomr*denomr+denomi*denomi;
-    cal_data[ETERM_ES][i][0] = (numr*denomr + numi*denomi)/sq;  // ETERM_ES = 1
-    cal_data[ETERM_ES][i][1] = (numi*denomr - numr*denomi)/sq;  // 替换 cal_data[CAL_OPEN]
-  }
-  cal_status &= ~CALSTAT_OPEN;
-  cal_status |= CALSTAT_ES;
-}
-
-// S'11mo = S11mo-Ed =  Er/(1-Es) = a; Es = 1-Er/a
-// S'11ms = S11ms-Ed = -Er/(1+Es) = b; Es = -Er/b-1
-// Es = (a+b)/(a-b)
-// Er = 2ab/(b-a)
-static void eterm_calc_er(int sign)
-{
-  int i;
-  for (i = 0; i < sweep_points; i++) {
-    // Er = sign*(1-sign*Es)S11ms'
-    float s11sr = cal_data[CAL_SHORT][i][0] - cal_data[ETERM_ED][i][0];
-    float s11si = cal_data[CAL_SHORT][i][1] - cal_data[ETERM_ED][i][1];
-    float esr = cal_data[ETERM_ES][i][0];
-    float esi = cal_data[ETERM_ES][i][1];
-    if (sign > 0) {
-      esr = -esr;
-      esi = -esi;
-    }
-    esr = 1 + esr;
-    float err = esr * s11sr - esi * s11si;
-    float eri = esr * s11si + esi * s11sr;
-    if (sign < 0) {
-      err = -err;
-      eri = -eri;
-    }
-    cal_data[ETERM_ER][i][0] = err;  // ETERM_ER=2
-    cal_data[ETERM_ER][i][1] = eri;  // 替换 cal_data[CALSTAT_SHORT]
-    // cal_data[ETERM_ES][i][1] = 0;
-  }
-  cal_status &= ~CALSTAT_SHORT;
-  cal_status |= CALSTAT_ER;
-}
-
-// CAUTION: Et is inversed for efficiency
-static void eterm_calc_et(void)
-{
-  int i;
-  for (i = 0; i < sweep_points; i++) {
-    // Et = 1/(S21mt - Ex)(1 - Es)
-    float esr = 1 - cal_data[ETERM_ES][i][0];
-    float esi = -cal_data[ETERM_ES][i][1];
-    float s21mr = cal_data[CAL_THRU][i][0] - cal_data[CAL_ISOLN][i][0];
-    float s21mi = cal_data[CAL_THRU][i][1] - cal_data[CAL_ISOLN][i][1];
-    float etr = esr * s21mr - esi * s21mi;
-    float eti = esr * s21mi + esi * s21mr;
-    float sq = etr*etr + eti*eti;
-    float invr = etr / sq;
-    float invi = -eti / sq;
-    cal_data[ETERM_ET][i][0] = invr;  // ETERM_ET=3
-    cal_data[ETERM_ET][i][1] = invi;  // 替换 cal_data[CALSTAT_THRU]
-  }
-  cal_status &= ~CALSTAT_THRU;
-  cal_status |= CALSTAT_ET;
-}
-
-void apply_error_term(void)
-{
-  int i;
-  for (i = 0; i < sweep_points; i++) {
-    // S11m' = S11m - Ed
-    // S11a = S11m' / (Er + Es S11m')
-    float s11mr = measured[0][i][0] - cal_data[ETERM_ED][i][0];
-    float s11mi = measured[0][i][1] - cal_data[ETERM_ED][i][1];
-    float err = cal_data[ETERM_ER][i][0] + s11mr * cal_data[ETERM_ES][i][0] - s11mi * cal_data[ETERM_ES][i][1];
-    float eri = cal_data[ETERM_ER][i][1] + s11mr * cal_data[ETERM_ES][i][1] + s11mi * cal_data[ETERM_ES][i][0];
-    float sq = err*err + eri*eri;
-    float s11ar = (s11mr * err + s11mi * eri) / sq;
-    float s11ai = (s11mi * err - s11mr * eri) / sq;
-    measured[0][i][0] = s11ar;
-    measured[0][i][1] = s11ai;
-
-    // CAUTION: Et is inversed for efficiency
-    // S21m' = S21m - Ex
-    // S21a = S21m' (1-EsS11a)Et
-    float s21mr = measured[1][i][0] - cal_data[ETERM_EX][i][0];
-    float s21mi = measured[1][i][1] - cal_data[ETERM_EX][i][1];
-    float esr = 1 - (cal_data[ETERM_ES][i][0] * s11ar - cal_data[ETERM_ES][i][1] * s11ai);
-    float esi = - (cal_data[ETERM_ES][i][1] * s11ar + cal_data[ETERM_ES][i][0] * s11ai);
-    float etr = esr * cal_data[ETERM_ET][i][0] - esi * cal_data[ETERM_ET][i][1];
-    float eti = esr * cal_data[ETERM_ET][i][1] + esi * cal_data[ETERM_ET][i][0];
-    float s21ar = s21mr * etr - s21mi * eti;
-    float s21ai = s21mi * etr + s21mr * eti;
-    measured[1][i][0] = s21ar;
-    measured[1][i][1] = s21ai;
-  }
-}
-
 void apply_error_term_at(int i,int through)
 {
   sweep_correct_s11(i,measured[0][i]);
@@ -1700,7 +1552,7 @@ void apply_edelay_at(int i,int through)
  * fixture frequency. Use milli-units only for screening. The actual
  * calibration still captures unrounded samples. Power fits in int32. */
 typedef struct { int16_t r,i; } probe_t;
-static probe_t probes[2][3],candidate;
+static probe_t probes[3][3],candidate;
 uint8_t cal_accept_once;
 
 static int power2(probe_t z){return z.r*z.r+z.i*z.i;}
@@ -1714,7 +1566,7 @@ static int guarded_probe(int type,const probe_t *set,unsigned mask)
   int r=0,q=0;
   for(int i=0;i<3;i++){
     float v[2];
-    acquire_point(1000000,REFLECTION_BLOCKS,0,v,NULL,NULL);
+    acquire_point(1000000,REFLECTION_BLOCKS,0,v,NULL,NULL,0);
     if(!(v[0]*v[0]+v[1]*v[1]<=4))return CAL_CHECK_UNKNOWN;
     p[i]=(probe_t){v[0]*1000,v[1]*1000};
     for(int j=0;j<i;j++)
@@ -1748,9 +1600,14 @@ static int guarded_probe(int type,const probe_t *set,unsigned mask)
 }
 
 /* Independent reflection readings leave the live trace and coefficients alone. */
+void master_sample(uint32_t hz,float z[2])
+{
+  acquire_point(hz,REFLECTION_BLOCKS,0,z,NULL,NULL,1);
+}
+
 void lcr_sample(uint32_t hz,float z[2])
 {
-  acquire_point(hz,REFLECTION_BLOCKS,0,z,NULL,NULL);
+  acquire_point(hz,REFLECTION_BLOCKS,0,z,NULL,NULL,0);
 }
 __attribute__((noinline)) int lcr_standard(int type,uint32_t hz,float z[2])
 {
@@ -1767,6 +1624,27 @@ __attribute__((noinline)) int lcr_standard(int type,uint32_t hz,float z[2])
   probes[1][type]=candidate;
   z[0]=sum[0]/8;z[1]=sum[1]/8;
   return CAL_CAPTURE_OK;
+}
+
+int master_probe_matches(const float z[2])
+{
+  return z[0]*z[0]+z[1]*z[1]<=4 &&
+    distance2(candidate,(probe_t){z[0]*1000,z[1]*1000})<=50*50;
+}
+
+int master_capture(int type,unsigned step)
+{
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+  extern int master_generate(unsigned step);
+  frequency_updated=TRUE;
+  int check=guarded_probe(type,probes[2],(2u<<step)-2);
+  if(check!=CAL_CAPTURE_OK)return check;
+  int ok=master_generate(step);
+  if(ok==1)probes[2][type]=candidate;
+  return ok==-2?CAL_CHECK_UNKNOWN:ok;
+#else
+  return 0;
+#endif
 }
 
 /* Snapshot a whole raw sweep after the operator confirms the connection.
@@ -1786,7 +1664,7 @@ int cal_capture_guided(int type,int first)
   for(unsigned i=0;i<count;i++){
     float reflection[2];
     acquire_point(antenna_frequency(i),REFLECTION_BLOCKS,two_port?TRANSMISSION_BLOCKS:0,
-                  two_port?reflection:raw[i],two_port?raw[i]:NULL,NULL);
+                  two_port?reflection:raw[i],two_port?raw[i]:NULL,NULL,0);
     if(!isfinite(raw[i][0]) || !isfinite(raw[i][1]) ||
        (antenna_dense_count && (fabsf(raw[i][0])>65504 || fabsf(raw[i][1])>65504)))return 0;
   }
@@ -1816,7 +1694,7 @@ void cal_collect(int type)
     for(int i=0;i<sweep_points;i++){
       float reflection[2];
       acquire_point(frequencies[i],REFLECTION_BLOCKS,TRANSMISSION_BLOCKS,
-                    reflection,cal_data[type][i],NULL);
+                    reflection,cal_data[type][i],NULL,0);
     }
     cal_status |= type==CAL_THRU ? CALSTAT_THRU : CALSTAT_ISOLN;
     chMtxUnlock(&mutex);
@@ -1851,41 +1729,6 @@ void cal_collect(int type)
     计算校准数据
 =======================================
 */
-void cal_done(void)
-{
-  cal_forget_age();
-  if(antenna_dense_count){antenna_finish_cal();return;}
-  ensure_edit_config();
-  if (!(cal_status & CALSTAT_LOAD))  // Ed 默认等于 S11ml，如果没有 LOAD 校准，则清空 Ed
-    eterm_set(ETERM_ED, 0.0, 0.0);
-  //adjust_ed();
-  if ((cal_status & CALSTAT_SHORT) && (cal_status & CALSTAT_OPEN)) { // 如果有短路有开路
-    eterm_calc_es();               // 计算 Es = (a+b)/(a-b)
-    eterm_calc_er(-1);             // 计算 Er = 2ab/(b-a)
-  } else if (cal_status & CALSTAT_OPEN) {    // 如果只有开路
-    eterm_copy(CAL_SHORT, CAL_OPEN);
-    eterm_set(ETERM_ES, 0.0, 0.0);
-    eterm_calc_er(1);
-  } else if (cal_status & CALSTAT_SHORT) {   // 如果只有短路
-    eterm_set(ETERM_ES, 0.0, 0.0);
-    cal_status &= ~CALSTAT_SHORT;
-    eterm_calc_er(-1);
-  } else {
-    eterm_set(ETERM_ER, 1.0, 0.0);         // 无短路无开路
-    eterm_set(ETERM_ES, 0.0, 0.0);
-  }
-
-  if (!(cal_status & CALSTAT_ISOLN))         // Ex 默认等于 S21ml，如果没有隔离，则清空 Ex
-    eterm_set(ETERM_EX, 0.0, 0.0);         // 
-  if (cal_status & CALSTAT_THRU) {           // 如果有直通，Et = S21mt - Ex
-    eterm_calc_et();
-  } else {
-    eterm_set(ETERM_ET, 1.0, 0.0);
-  }
-
-  cal_status |= CALSTAT_APPLY;
-}
-
 static void cmd_cal(BaseSequentialStream *chp, int argc, char *argv[])
 {
   const char *items[] = { "load", "open", "short", "thru", "isoln", "Es", "Er", "Et", "cal'ed" };
@@ -1934,11 +1777,8 @@ static void cmd_cal(BaseSequentialStream *chp, int argc, char *argv[])
     draw_cal_status();
     return;
   } else if (strcmp(cmd, "data") == 0) {
-    chprintf(chp, "%f %f\r\n", cal_data[CAL_LOAD][0][0], cal_data[CAL_LOAD][0][1]);
-    chprintf(chp, "%f %f\r\n", cal_data[CAL_OPEN][0][0], cal_data[CAL_OPEN][0][1]);
-    chprintf(chp, "%f %f\r\n", cal_data[CAL_SHORT][0][0], cal_data[CAL_SHORT][0][1]);
-    chprintf(chp, "%f %f\r\n", cal_data[CAL_THRU][0][0], cal_data[CAL_THRU][0][1]);
-    chprintf(chp, "%f %f\r\n", cal_data[CAL_ISOLN][0][0], cal_data[CAL_ISOLN][0][1]);
+    for(int k=CAL_LOAD;k<=CAL_ISOLN;k++)
+      chprintf(chp, "%f %f\r\n", cal_data[k][0][0], cal_data[k][0][1]);
     return;
   } else if (strcmp(cmd, "in") == 0) {
     int s = 0;

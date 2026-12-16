@@ -143,7 +143,7 @@ static int session_apply(const session_t *p)
   memcpy(marker_sets,p->sets,sizeof marker_sets);
   fixture_bank=p->fixtures;
   unsigned source=p->reserved_step_ms>>24;
-  cal_source=source<=SAVEAREA_MAX?source:0;
+  cal_source=source<=CAL_SOURCE_MASTER?source:0;
   config=p->display;
   antenna_low=p->low; antenna_high=p->high; frequency_offset=p->offset;
   lastsaveid=p->slot; uistat.current_trace=p->selected_trace; previous_marker=p->prior_marker;
@@ -155,7 +155,7 @@ static int session_apply(const session_t *p)
   highlight_ham=(p->tags & 0x0c)!=0;
   marker_table=(p->tags>>4)&1;
   smith_value_format=p->smith&15; marker_delta=p->delta; marker_tracking=p->track;
-  search_minimum=p->minimum; cal_auto_interpolate=p->interpolate;
+  search_minimum=p->minimum; cal_auto_interpolate=p->interpolate<=AUTO_CAL_MASTER?p->interpolate:AUTO_CAL_SLOTS;
   auto_mask=0;excluded_auto_slots=p->excluded_slots;
   return 1;
 }
@@ -168,6 +168,14 @@ __attribute__((noipa)) void session_restore(void)
   for(int copy=0;copy<2;copy++){
     if(session_read(copy,p) && (!found || (int32_t)(p->generation-session_generation)>0) &&
        session_apply(p)){session_generation=p->generation; meter=p->meter; found=1;}
+  }
+  /* Read only after the newest session is decoded. It shares lcd_buffer.
+   * Never trust cached master terms after the user replaces/removes a file. */
+  if(cal_source==CAL_SOURCE_MASTER){
+    unsigned apply=cal_status&CALSTAT_APPLY;
+    cal_source=0;
+    cal_status=0;
+    if(master_load() && !apply)cal_status&=~CALSTAT_APPLY;
   }
   lcr_restore(meter);
   swr_scale_restore();

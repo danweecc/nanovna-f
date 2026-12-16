@@ -110,7 +110,7 @@ check(*limits[2],101,2,True)
 call('session_poll',1)
 boot(fw)
 assert byte('cal_source')==3 and byte('cal_auto_interpolate')==1 and status()==sol
-call('menu_cal2_cb',5)
+call('select_cal_source',0)
 assert not byte('cal_auto_interpolate')
 check(14100000,14200000,501,-1)
 call('session_poll',1)
@@ -119,7 +119,7 @@ assert not byte('cal_auto_interpolate') and not byte('cal_source')
 assert call('caldata_recall',1)==0
 call('update_frequencies')
 assert call('antenna_points')==501 and status()==sol and byte('cal_source')==2
-call('menu_cal2_cb',5)
+call('select_cal_source',1)
 check(*limits[2],101,2,True)
 call('menu_measurement_cb',2)
 assert byte('cal_source')==5 and status()&512

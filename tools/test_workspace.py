@@ -7,9 +7,9 @@ import sys
 from test_storage import Firmware
 
 f = Firmware(sys.argv[1])
-# Packed ARM output with the base14.32 omega glyph, including character 127 fallback.
-for name, digest in [('font_06x13','7d0faed07707'),('font_08x15','2ca58f8cec22'),
-                     ('font_10x20','78d197c12a9d'),('font_12x24','68dccc15661d')]:
+# Packed ARM output with the base14.70 omega and infinity glyphs, including character 127 fallback.
+for name, digest in [('font_06x13','f15a77103735'),('font_08x15','2ca58f8cec22'),
+                     ('font_10x20','d6adbe4e847b'),('font_12x24','9bf6a8a29239')]:
     height = f.read_symbol(name)[1]
     rows = [f.call('font_row',f.address(name),ch,y) for ch in range(128) for y in range(height)]
     assert hashlib.sha256(struct.pack(f'<{len(rows)}H',*rows)).hexdigest().startswith(digest), name

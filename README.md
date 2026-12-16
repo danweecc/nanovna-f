@@ -4,7 +4,7 @@ This is open-source alternative firmware for the **NanoVNA-F HW3.1** and **DeepV
 
 **HW3.1 is the primary tested board.** DeepVNA 101 users should follow the [HW3.2 installation guide](HW3.2.md). The HW3.1 download is for HW3.1 only. Check your hardware revision and read the [compatibility notes and disclaimer](#disclaimer) before installing.
 
-[Download HW3.1.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.1.bin) · [Download HW3.2.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.2.bin) · [Screenshots](#screenshots) · [New in base14.69](#new-in-base1469) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
+[Download HW3.1.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.1.bin) · [Download HW3.2.bin](https://github.com/danweecc/nanovna-f/releases/latest/download/HW3.2.bin) · [Screenshots](#screenshots) · [New in base14.73](#new-in-base1473) · [Operating manual](MANUAL.md) · [Memory limits](#memory-limits) · [Compared to 1.0.5](#compared-to-105) · [Installation](#installation) · [Restore the original firmware](#restore-the-original-firmware) · [USB tools and marker sets](#usb-tools-and-marker-sets) · [Desktop compatibility](#desktop-software-compatibility) · [HW3.1 findings](#hw31-hardware-findings) · [Build from source](#build-from-source)
 
 ## Screenshots
 
@@ -17,6 +17,20 @@ Select any image to see it at full resolution. The first screen is a USB capture
 | ![Filter response with a marker at the centre of the passband](docs/images/transmission.png) | ![LCR meter showing a 10.0 microhenry inductor](docs/images/lcr.png) |
 | **[Signal Generator](MANUAL.md#signal-generator)** | **[Calibration checks](MANUAL.md#checking-the-standards)** |
 | ![14 MHz signal generator with output off](docs/images/cw.png) | ![Calibration warning for an unusual load reading](docs/images/cal-warning.png) |
+
+## New in base14.73
+
+You can now create one Port 1 calibration for **10 kHz to 2.7 GHz** and reuse it across sweep ranges. In SWR Analyzer choose **System > Cal > Create Master**. In Smith Chart choose **Cal > Create Master**. The [guided procedure](MANUAL.md#create-and-install-a-master-calibration) checks Open, Short and Load, measures 2,204 frequencies per standard, then verifies and applies `FILE/MASTER.CAL`. A [desktop tool](tools/master_cal.py) is also available.
+
+[Auto Cal](MANUAL.md#auto-cal) offers **Slots** (default), **Master** and **Off**. Master adapts the correction to the new range and point count without overwriting your seven slots. Transmission continues to use two-port slots.
+
+S11 averaging increases with frequency. Above 1.96 GHz the instrument averages eight readings per standard during master calibration, rising to sixteen above 2.52 GHz. Live and USB S11 scans use at most four. Existing master files still work. Run **Create Master** again on the instrument to benefit from the extra averaging.
+
+We tested the full master procedure on HW3.1 and checked the HW3.2 build in ARM emulation. Expect more variation near the top of the range. Verify the result with a known standard before relying on measurements there.
+
+| Calibration sources | Guided master calibration |
+| --- | --- |
+| ![Calibration menu](docs/images/menu_cal.png) | ![Open prompt for Port 1](docs/images/menu_cal_step.png) |
 
 ## New in base14.69
 
@@ -83,7 +97,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 
 ## Compared to 1.0.5
 
-| Feature | Original firmware 1.0.5 | This project · base14.69 |
+| Feature | Original firmware 1.0.5 | This project · base14.73 |
 | --- | --- | --- |
 | Measurement layout | Up to four traces with independent formats, scales and channels | One main measurement at a time, with optional comparison traces |
 | SWR and Smith sampling | 51, 101, 201 or 301 points | **2–501 points** or choose the frequency step |
@@ -95,7 +109,7 @@ The [manual](MANUAL.md) includes a [touchscreen guide](MANUAL.md#user-interface)
 | Settings after power-off | Save Config and numbered save/recall slots | Automatically restores mode, sweep, display and marker settings. Analysers start running and the signal generator starts off |
 | SWR comparisons | Reference position and value adjust the display scale | **Reference A and B** each retain a captured curve across restarts after **Save**. Show, hide or recolour either trace |
 | Transmission reference | Thru and isolation calibration | Also save a through baseline and zero magnitude or phase against it |
-| Calibration | Open, short, load, isolation and thru. Slots 0–6 | Seven slots with Auto Cal selection, guided connections, relative checks between standards and correction status |
+| Calibration | Open, short, load, isolation and thru. Slots 0–6 | Seven slots, full-range S11 master calibration, automatic selection, guided connections and relative checks between standards |
 | Display | Landscape trace controls and brightness adjustment | Four themes, [line width and smoothing examples](MANUAL.md#linear-vs-sinc-and-smooth), labelled band highlights and direct axis shortcuts |
 | Sources and components | CW frequency, Smith R+L/C readings and L/C matching | Dedicated CW signal generator, plus an LCR meter with three saved fixture calibrations and a resonance scan |
 | Files and screenshots | S1P and S2P storage, file listing and USB capture | Save and view S11 Touchstone and S21 CSV traces on the instrument, USB file tools and PNG screenshots on the device or computer |
@@ -121,7 +135,7 @@ We have done our best to make this firmware work reliably. **You install and use
 
 ## Installation
 
-**Check the board revision before downloading.** The [base14.69 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.69) includes separate files for the two boards.
+**Check the board revision before downloading.** The [base14.73 release](https://github.com/danweecc/nanovna-f/releases/tag/v0.2.0-base14.73) includes separate files for the two boards.
 
 | Hardware | Firmware | SHA-256 checksum |
 | --- | --- | --- |
@@ -169,10 +183,12 @@ The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `
 
 **About 2% of program flash remains in either writable build.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
 
-| base14.69 build | Firmware size | Program flash free | RAM unassigned |
+| base14.73 build | Firmware size | Program flash free | RAM unassigned |
 | --- | ---: | ---: | ---: |
-| HW3.1 | 160,224 B | 3,616 B (2.21%) | 5,972 B (9.11%) |
-| HW3.2 | 160,488 B | 3,352 B (2.05%) | 6,088 B (9.29%) |
+| HW3.1 | 162,748 B | 1,092 B (0.67%) | 5,960 B (9.09%) |
+| HW3.2 | 162,996 B | 844 B (0.52%) | 6,072 B (9.27%) |
+
+Program space remains tight. Master-only averaging adds 64 bytes of flash over base14.72 on both targets with no increase in static RAM.
 
 The RAM figures come from the linker after reserving the FreeRTOS heap and main stack. Individual tasks can still exhaust their own stacks.
 

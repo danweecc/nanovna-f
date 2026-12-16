@@ -1,8 +1,8 @@
 # NanoVNA-F operating manual
 
-**Base14.69** · [Installation and recovery for HW3.1](README.md#installation) · [HW3.2 guide](HW3.2.md)
+**Base14.73** · [Installation and recovery for HW3.1](README.md#installation) · [HW3.2 guide](HW3.2.md)
 
-The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. Other illustrations use simulated data. The [Auto Cal](#auto-cal) examples use base14.66. Earlier illustrations may differ in small details.
+The [SWR Analyzer example](#swr-analyzer) is a USB capture from HW3.1 running base14.35. The master calibration confirmation is a USB capture from HW3.1 running base14.73. Other illustrations use simulated data. Earlier illustrations may differ in small details.
 
 [User interface](#user-interface) · [Style menu](#style-menu) · [Sweep setup](#sweep-setup) · [Calibration](#calibration) · [Markers](#markers) · [SWR](#swr-analyzer) · [Smith](#smith-s11) · [Transmission](#transmission-s21) · [Signal generator](#signal-generator) · [LCR](#lcr-meter) · [Saved traces](#save-and-retrieve-trace-data) · [HW3.2 clock](#date-and-time-on-hw32) · [Miscellany](#miscellany) · [USB drive](#mounted-drive-layout) · [Screenshots](#screenshots)
 
@@ -186,23 +186,73 @@ The instrument compares each new standard with the others in the same set, in an
 
 ### Auto Cal
 
-**Cal > Auto Cal** is on by default. The writable firmware remembers this switch. It takes effect on the next change of range or point count, including a band preset or a change of step. It leaves your chosen sweep, markers and display settings in place.
+**Cal > Auto Cal** selects the source of correction. The instrument remembers this choice. Choosing a source applies it to your current sweep. It is checked again when you change the range, band, step or point count. Your sweep and marker settings stay in place.
 
-| Calibration menu | Interpolated correction on the chart |
+| Choice | Behaviour |
 | --- | --- |
-| ![Auto Cal enabled in the calibration menu](docs/images/auto-cal.png) | ![Amber CAL 3 INT beside the battery](docs/images/auto-cal-chart.png) |
+| **Slots** (default) | Select the best compatible saved slot. If none covers the whole sweep, the screen shows **UNCAL**. |
+| **Master** | Use `FILE/MASTER.CAL` for SWR and Smith, even when an exact slot exists. Transmission continues to use two-port slots. |
+| **Off** | Stop automatic selection. Keep the current correction until you change the grid. Use **Correction** to switch it off immediately. |
+
+| Calibration with Master active | Auto Cal source selection |
+| --- | --- |
+| ![Calibration menu showing Master](docs/images/menu_cal.png) | ![Auto Cal with Master selected](docs/images/cal_sources.png) |
 
 - **CAL 2** in green means slot 2 matches every frequency in the sweep. **CAL** without a number means correction is active without an identified slot, for example after a fresh calibration.
+- **CAL MASTER** in amber means correction is derived from the master file.
 - **CAL 3 INT** in amber means the instrument used slot 3 to calculate coefficients for a different grid. Extra sweep points do not add measurements to the original calibration.
 - **UNCAL** in red means correction is off. Check that a complete saved calibration covers the entire requested range.
 
-Auto Cal checks slots 0 to 6. It prefers an exact grid, then the smallest frequency spacing among slots covering the whole range. A tie goes to the lower slot number. SWR and Smith require Open, Short and Load. Transmission also requires Isolation and Thru. Auto Cal skips previously interpolated copies and never extends a calibration beyond its endpoints.
+In **Slots** mode, Auto Cal checks slots 0 to 6. It prefers an exact grid, then the smallest frequency spacing among slots covering the whole range. A tie goes to the lower slot number. SWR and Smith require Open, Short and Load. Transmission also requires Isolation and Thru. Auto Cal skips previously interpolated copies and never extends a calibration beyond its endpoints.
 
 **Load Slot** still recalls the saved range and point count. Turn Auto Cal off if your slots use different cables or fixtures. The instrument cannot detect which setup is connected. With Auto Cal off, changing the grid clears the working correction. Use **Load Slot** or recalibrate. The LCR fixture presets stay independent.
+
+### Create and install a master calibration
+
+Use the same instrument, leads and reference plane that you will use for measurement. The file belongs to that setup. The firmware cannot identify a different cable or instrument from the file. Finish or save any local calibration before selecting a different source.
+
+#### On the instrument
+
+1. In **SWR Analyzer**, choose **System > Cal > Create Master**. In **Smith Chart**, choose **Cal > Create Master**. Each standard covers 2,204 frequencies from 10 kHz to 2.7 GHz regardless of the current sweep. Allow about 64 KiB of free disk space for the work files. Back up an existing `FILE/MASTER.CAL` first if you want to keep a copy.
+2. Leave Port 1 open and press **Cal**. Wait for the progress bar to finish before changing the connection.
+3. When **Short** appears, fit the short and press **Cal** again. At **Load**, fit the 50 ohm load and press **Cal**. If a standard fails a check, correct the connection and retry that step.
+4. Wait for **Master saved and applied**. The instrument checks the completed file, replaces the old master and selects **Auto Cal > Master**. Your seven slots stay intact. Check **CAL MASTER** on the chart and verify a known standard. Select **Auto Cal > Slots** to return to the saved sets.
+
+| First step | Successful calibration on HW3.1 |
+| --- | --- |
+| ![Open Port 1 prompt](docs/images/menu_cal_step.png) | ![All three standards captured with Master saved and applied](docs/images/master_complete.png) |
+
+Press the physical middle button to stop a pass. Press **Cal** to retry or **Back** to discard the draft. Keep power connected while saving. The instrument reserves `FILE/MCAL1.TMP` and `FILE/MCAL2.TMP` for the draft and `FILE/MCAL.BAK` for recovery during replacement. If power is interrupted, restart the procedure from Open. An existing valid master remains usable without recalibration.
+
+#### Averaging by frequency
+
+The instrument tunes once at each frequency and averages the complex readings before solving for calibration coefficients. Each standard uses the same schedule. The extra measurements take place during **Create Master**. Normal sweeps keep their base14.72 timing.
+
+| Frequency | On-device master | Live S11 and desktop master via USB |
+| --- | ---: | ---: |
+| Through 1.40 GHz | 1 | 1 |
+| Above 1.40 through 1.96 GHz | 2 | 2 |
+| Above 1.96 through 2.52 GHz | 8 | 4 |
+| Above 2.52 through 2.70 GHz | 16 | 4 |
+
+#### With a computer
+
+1. Connect the instrument in normal USB mode and select SWR Analyzer. Close Studio and any other serial program. Use Python 3 with pyserial installed.
+2. From the project directory, run `python tools/master_cal.py COM10` in a terminal. Substitute your own serial port. Archive an older local `MASTER.CAL` first. The tool refuses to overwrite it.
+3. Follow the prompts for OPEN, SHORT and a 50 ohm LOAD on Port 1. Leave each standard attached until the next prompt. The utility temporarily pauses the local sweep and saves the result on the computer.
+4. Start the instrument in bootloader mode by holding the middle button while powering up. Back up any existing master file. Copy the new file to **FILE/MASTER.CAL** on the mounted drive. Keep its name and leave the firmware update file alone.
+5. Safely eject the drive and restart. Choose **Cal > Auto Cal > Master** and check for **CAL MASTER**. Confirm the result on a known standard. Choose **Slots** to return to the seven saved sets.
+
+If selection reports **Check FILE/MASTER.CAL**, the previous source stays in effect. If an active master file disappears or fails validation on restart or a grid change, correction is disabled. Replace the file and select **Master** again. A manual slot recall or fresh calibration can override automatic selection for the current sweep.
+
+The 2,204-point grid uses steps of 10 kHz up to 1 MHz, 250 kHz to 30 MHz, 2 MHz to 300 MHz, 5 MHz to 1 GHz and 1 MHz to 2.7 GHz, with extra samples at hardware transitions. The file uses 35,280 bytes. In bench tests on one HW3.1, repeatability deteriorated above 1.96 GHz even with direct calibration. Check critical results against known standards and use a local calibration when appropriate.
+
 
 ## Markers
 
 Tap **Markers** or choose **Sweep → Markers**. There are eight colour-coded slots, M1–M8. Tap a row or tag to select it. The active readout follows that marker. Selection alone leaves its type unchanged.
+
+**EDGE** beside the bottom readout means the selected marker uses the first or last sample of the sweep. To check whether a dip or peak continues beyond the chart, extend the range on that side. A fixed marker keeps its requested frequency even when the nearest sample is at the edge.
 
 ![Two outlined automatic dip tags and one solid manual tag on a simulated 20 m antenna sweep](docs/images/tags.png)
 
@@ -375,7 +425,8 @@ Here is an example. The drive may show `file` in lowercase. It is the same folde
 NanoVNA-F drive/
 ├── file/
 │   ├── TR0001.S1P       SWR or Smith measurement
-│   └── TR0002.CSV       Transmission measurement
+│   ├── TR0002.CSV       Transmission measurement
+│   └── MASTER.CAL       Optional master S11 calibration
 ├── SCREEN/
 │   └── SC0001.PNG       Screenshot saved with the middle button
 ├── callsign.txt         Optional call sign
@@ -384,7 +435,7 @@ NanoVNA-F drive/
 
 | Location | What belongs there |
 | --- | --- |
-| **FILE** | **Sweep → Save Trace** writes numbered measurement files here. Each `.S1P` contains complex S11 and each `.CSV` contains complex S21. Use these files to analyse the measurements on a computer. Older firmware may have left other filenames here. Keep the folder itself. |
+| **FILE** | **Sweep → Save Trace** writes numbered measurement files here. Each `.S1P` contains complex S11 and each `.CSV` contains complex S21. Use these files to analyse the measurements on a computer. Older firmware may have left other filenames here. The optional `MASTER.CAL` holds the [master calibration](#create-and-install-a-master-calibration). Keep the folder itself. |
 | **SCREEN** | A long press of the middle button saves a numbered PNG of the visible display. The firmware creates this folder on the first successful save. Direct USB capture writes to the computer instead. |
 | **Drive root** | Place `update.bin` here only when [installing firmware](README.md#installation). Leave it out when copying measurements or screenshots. Keep an existing `callsign.txt` if you use it. |
 

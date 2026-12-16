@@ -491,6 +491,12 @@ static void guard_prompt(int step,int fixture)
 }
 static const uint8_t cal_order[]={CAL_OPEN,CAL_SHORT,CAL_LOAD,CAL_ISOLN,CAL_THRU};
 static unsigned cal_step,cal_captured;
+static uint8_t creating_master;
+
+int master_cancel(void)
+{
+  return btn_check()&EVT_BUTTON_SINGLE_CLICK;
+}
 static uint32_t cal_last_tick,cal_minutes;
 static int cal_age_known;
 static const char *cal_feedback;
@@ -511,8 +517,9 @@ static unsigned cal_required(void)
 
 static void menu_calop_cb(int item)
 {
-  if(!(cal_required() & (1u<<cal_order[item])))return;
-  cal_step=item;
+  if(item!=6 && !(cal_required() & (1u<<cal_order[item])))return;
+  creating_master=item==6;
+  cal_step=creating_master?0:item;
   cal_feedback=NULL;
   menu_push_submenu(menu_cal_step);
 }
@@ -535,11 +542,26 @@ static void menu_capture_standard(int item)
   unsigned bit=1u<<cal_order[cal_step];
   cal_feedback="Measuring...";
   draw_menu();
-  int result=cal_capture_guided(cal_order[cal_step],cal_age_known || !cal_captured);
+  extern int master_capture(int type,unsigned step);
+  int result=creating_master?master_capture(cal_order[cal_step],cal_step):cal_capture_guided(cal_order[cal_step],cal_age_known || !cal_captured);
   if(result==CAL_CHECK_WARN){cal_feedback=NULL;guard_prompt(cal_step,0);return;}
   if(result!=CAL_CAPTURE_OK){
-    cal_feedback=cal_error_message(result);
+    cal_feedback=result<0?"Stopped. Retry or go back.":
+      creating_master && !result?"Check storage and readings. Retry.":cal_error_message(result);
     draw_menu();
+    return;
+  }
+  if(creating_master){
+    cal_feedback=NULL;
+    if(++cal_step<3){draw_menu();return;}
+    creating_master=0;
+    cal_feedback="Master saved and applied.";
+    cal_auto_interpolate=AUTO_CAL_MASTER;
+    antenna_grid_changed();
+    cal_last_tick=HAL_GetTick();
+    cal_age_known=1;
+    cal_minutes=0;
+    menu_move_back();
     return;
   }
   if(cal_age_known)cal_captured=0;
@@ -575,13 +597,31 @@ static void menu_capture_standard(int item)
   menu_move_back();
 }
 
+static void select_cal_source(int item)
+{
+  cal_feedback=NULL;
+  if(item==AUTO_CAL_MASTER){
+    if(!master_load()){
+      cal_feedback="Check FILE/MASTER.CAL";
+      menu_move_back();
+      return;
+    }
+  }else if(item==AUTO_CAL_SLOTS){
+    if(!cal_select(-1)){
+      cal_forget_age();
+      cal_source=cal_status=0;
+      cal_feedback="No matching slot";
+    }
+  }
+  cal_auto_interpolate=item;
+  if(item)antenna_grid_changed();
+  menu_move_back();
+}
+
 static void
 menu_cal2_cb(int item)
 {
   switch (item) {
-  case 5: // AUTO CAL applies to subsequent grid changes.
-    cal_auto_interpolate=!cal_auto_interpolate;
-    break;
   case 1: // RESET
     cal_source=0;
     cal_forget_age();
@@ -665,7 +705,7 @@ menu_measurement_cb(int item)
           (old_mode>=MODE_CW || ((item==MODE_VNA)!=(old_mode==MODE_VNA)))){
     /* A freshly measured, unsaved two-port solution also works for S11. */
     int need_thru=item==MODE_VNA && !(cal_status&CALSTAT_ET);
-    if(need_thru || (cal_auto_interpolate && (cal_source || !cal_status)))cal_grid_changed();
+    if(need_thru || cal_auto_interpolate==AUTO_CAL_MASTER || (cal_auto_interpolate && (cal_source || !cal_status)))cal_grid_changed();
   }
   int t=item==MODE_SMITH?2:item==MODE_VNA?1:0;
   trace[t].channel=item==MODE_VNA;
@@ -1056,13 +1096,23 @@ const menuitem_t menu_save[] = {
 };
 
 extern const menuitem_t menu_recall[];
+static const menuitem_t cal_sources[] = {
+  { MT_CALLBACK, "OFF", select_cal_source },
+  { MT_CALLBACK, "SLOTS", select_cal_source },
+  { MT_CALLBACK, "MASTER", select_cal_source },
+  { MT_CANCEL, S_LARROW" BACK", NULL },
+  { MT_NONE, NULL, NULL }
+};
 const menuitem_t menu_cal[] = {
   { MT_SUBMENU, "CALIBRATE", menu_calop },
   { MT_CALLBACK, "RESET", menu_cal2_cb },
   { MT_CALLBACK, "CORRECTION", menu_cal2_cb },
   { MT_SUBMENU, "LOAD SLOT", menu_recall },
   { MT_SUBMENU, "SAVE SLOT", menu_save },
-  { MT_CALLBACK, "AUTO CAL", menu_cal2_cb },
+  { MT_SUBMENU, "AUTO CAL", cal_sources },
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+  { MT_CALLBACK, "\2CREATE\0MASTER", menu_calop_cb },
+#endif
   { MT_CANCEL, S_LARROW" BACK", NULL },
   { MT_NONE, NULL, NULL } // sentinel
 };
@@ -1382,6 +1432,13 @@ void menu_invoke(int item)
     break;
 
   case MT_CANCEL:
+#ifndef NANOVNA_CAL_STORAGE_READONLY
+    if(creating_master && menu_stack[menu_current_level]==menu_cal_step){
+      extern void master_discard(void);
+      master_discard();
+      creating_master=0;
+    }
+#endif
     menu_move_back();
     break;
 
@@ -1730,9 +1787,12 @@ static void draw_menu_button(const menuitem_t *menu, int i)
   if(brightness_selected)nt35510_fill(left+8,top+16,4,24,fg);
   const char *caption=menu[i].label;
   if(menu==menu_cal && i==5){
-    caption=cal_auto_interpolate?"\2AUTO CAL\0ON":"\2AUTO CAL\0OFF";
+    caption=cal_auto_interpolate==AUTO_CAL_MASTER && instrument_mode<=MODE_SMITH?
+      "\2AUTO CAL\0MASTER":cal_auto_interpolate?"\2AUTO CAL\0SLOTS":"\2AUTO CAL\0OFF";
     if(cal_auto_interpolate)fg=0x67d2;
   }
+  if(menu==cal_sources && i==(cal_auto_interpolate==AUTO_CAL_MASTER && instrument_mode==MODE_VNA?
+      AUTO_CAL_SLOTS:cal_auto_interpolate))fg=0x67d2;
   if(menu[i].reference==generator_output){
     caption=sweep_enabled?"\2STOP\0OUTPUT":"\2START\0OUTPUT";
     fg=sweep_enabled?0xf986:0x67d2;
