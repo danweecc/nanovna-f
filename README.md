@@ -181,7 +181,7 @@ The result is `build/update.bin`. Use `--toolchain` followed by the compiler's `
 
 ## Memory limits
 
-**About 2% of program flash remains in either writable build.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
+**Less than 1% of program flash remains on each board.** The application has a 160 KiB flash budget and 64 KiB of RAM. Free space on the USB drive is available for files and cannot increase either limit.
 
 | base14.73 build | Firmware size | Program flash free | RAM unassigned |
 | --- | ---: | ---: | ---: |

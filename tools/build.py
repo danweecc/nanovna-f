@@ -20,7 +20,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "build")
     parser.add_argument("--read-only-storage", action="store_true", help="disable configuration/calibration writes for diagnostics")
     parser.add_argument("--hw32", action="store_true", help="DeepVNA 101 HW3.2 target")
-    parser.add_argument("--test-hooks", action="store_true", help="retain ARM emulator entry points for dense sweep and workspace tests")
+    parser.add_argument("--test-hooks", action="store_true", help="retain ARM emulator entry points for flash, sweep and workspace tests")
     args = parser.parse_args()
     if args.hw32 and args.output == ROOT / "build":
         args.output /= "hw32"
@@ -105,7 +105,8 @@ def main():
         objects = list(pool.map(compile_source, enumerate(sources)))
     hooks = []
     if args.test_hooks:
-        for name in ("cal_capture_guided", "sweep", "antenna_store_sample", "antenna_leave_dense",
+        for name in ("HAL_FLASH_Unlock", "HAL_FLASH_Lock", "HAL_FLASHEx_Erase", "HAL_FLASH_Program",
+                     "cal_capture_guided", "sweep", "antenna_store_sample", "antenna_leave_dense",
                      "plot_into_index", "cal_collect", "antenna_collect", "antenna_reference",
                      "antenna_ref_visible", "antenna_restore_refs", "caldata_recall", "antenna_read_sample"):
             hooks.extend(["-u", name])

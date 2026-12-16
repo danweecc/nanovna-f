@@ -102,6 +102,8 @@ check the vectors and fit within the original application slot
 `0x08075000` and seven `0x1800`-byte slots starting at `0x08075800`.
 Records use magic `0x4e460201` and are specific to this firmware family.
 
+Use `--test-hooks` for simulated flash writes so the linker retains the functions the emulator intercepts. Omit this option for release images.
+
 The storage tests execute the linked Thumb code under Unicorn with simulated
 flash operations. Install `unicorn` and `pyelftools` in your test environment.
 
@@ -109,7 +111,9 @@ flash operations. Install `unicorn` and `pyelftools` in your test environment.
 python tools/test_redraw.py build/nanovna-f.elf
 python tools/test_display.py build/nanovna-f.elf
 python tools/test_traces.py build/nanovna-f.elf
-python tools/test_storage.py build/nanovna-f.elf
+python tools/build.py --sdk ../STM32CubeF1 --test-hooks --output build/hooks
+python tools/test_auto_cal.py build/hooks/nanovna-f.elf
+python tools/test_storage.py build/hooks/nanovna-f.elf
 python tools/test_storage.py build/readonly/nanovna-f.elf --read-only
 git diff --check
 ```
