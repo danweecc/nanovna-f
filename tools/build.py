@@ -105,7 +105,8 @@ def main():
         objects = list(pool.map(compile_source, enumerate(sources)))
     hooks = []
     if args.test_hooks:
-        for name in ("HAL_FLASH_Unlock", "HAL_FLASH_Lock", "HAL_FLASHEx_Erase", "HAL_FLASH_Program",
+        for name in ("config_recall", "config_save", "caldata_ref", "clear_all_config_prop_data",
+                     "HAL_FLASH_Unlock", "HAL_FLASH_Lock", "HAL_FLASHEx_Erase", "HAL_FLASH_Program",
                      "cal_capture_guided", "sweep", "antenna_store_sample", "antenna_leave_dense",
                      "plot_into_index", "cal_collect", "antenna_collect", "antenna_reference",
                      "antenna_ref_visible", "antenna_restore_refs", "caldata_recall", "antenna_read_sample"):
